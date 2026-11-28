@@ -21,7 +21,16 @@ const EOL = String.fromCharCode(10);
 const CLAIM_TTL_MS = 12 * 60 * 60 * 1000;
 const PORT = Number(config.get().port);
 
-const ME = process.env.CLAUDE_CODE_HOST_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || null;
+// A Codex thread (Codex Conductor / a Codex project master, 28-Nov) runs this server with RELAYMOTE_CODEX_ROLE set by
+// ~/.claude/bin/delegate.mjs. It is READ-ONLY in v1: the read tools in CODEX_READ plus leaving Ashwar a note. It never
+// holds a master or conductor claim, so it can spawn, archive, rename, stop or change nothing.
+// The Codex role WINS over any inherited Claude session id: a Codex thread must never act as the Claude session that started it.
+const CODEX_ROLE = process.env.RELAYMOTE_CODEX_ROLE || null;
+const CODEX_READ = new Set(['relaymote_status', 'relaymote_projects', 'relaymote_session_card', 'relaymote_progress', 'relaymote_buried',
+  'relaymote_masters', 'relaymote_os_tasks', 'relaymote_who_touched', 'relaymote_digest', 'relaymote_overview', 'relaymote_wakes',
+  'relaymote_hygiene', 'relaymote_list_sessions', 'relaymote_tasks', 'relaymote_capabilities', 'relaymote_goals', 'relaymote_transcripts',
+  'relaymote_route_owner', 'relaymote_route_preview', 'relaymote_protocol', 'relaymote_inbox', 'relaymote_tell_user', 'relaymote_inbox_add']);
+const ME = CODEX_ROLE ? 'codex:' + CODEX_ROLE : (process.env.CLAUDE_CODE_HOST_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || null);
 
 function audit(msg) {
   try { fs.appendFileSync(AUDIT, `[${new Date().toISOString()}] ${msg}\n`); } catch {}
@@ -77,7 +86,8 @@ function clearMaster() {
 }
 function isMaster() { return !!myClaim(); }
 function conductor() { return String(config.get().conductorSession || '') || null; }
-function isConductor() { return !!ME && conductor() === ME; }
+// A Codex role reads what the Conductor reads (only CODEX_READ tools ever reach a handler for it: see callTool).
+function isConductor() { return !!CODEX_ROLE || (!!ME && conductor() === ME); }
 function myRole() { return access.role({ me: ME, claim: myClaim(), conductor: conductor() }); }
 
 function daemon(method, p, body, opts = {}) {
@@ -1596,6 +1606,8 @@ const BY_NAME = Object.fromEntries(TOOLS.map(t => [t.name, t]));
 async function callTool(name, args) {
   const t = BY_NAME[name];
   if (!t) return { error: 'UNKNOWN_TOOL', name };
+  if (CODEX_ROLE && !CODEX_READ.has(name)) return { error: 'CODEX_READ_ONLY', name, message: 'A Codex thread has read-only RelayMote in v1. To change something, ask the owning Claude session (codex-hub hub_tell_claude) or leave Ashwar a note (relaymote_tell_user).' };
+  if (CODEX_ROLE) audit(`CODEX ${CODEX_ROLE}: ${name}`);
   if (!t.slaveSafe && !isMaster() && !isConductor()) return DENY(name);
   if (!t.slaveSafe) { const m = loadMaster(); if (m) { m.expiresAt = new Date(Date.now() + CLAIM_TTL_MS).toISOString(); saveMaster(m); } }
   try { return await t.handler(args || {}); }
@@ -1640,7 +1652,7 @@ async function handle(line) {
     return;
   }
   if (method === 'tools/list') {
-    return send({ jsonrpc: '2.0', id, result: { tools: TOOLS.map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) } });
+    return send({ jsonrpc: '2.0', id, result: { tools: TOOLS.filter(t => !CODEX_ROLE || CODEX_READ.has(t.name)).map(t => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) } });
   }
   if (method === 'tools/call') {
     const out = await callTool(params && params.name, params && params.arguments);

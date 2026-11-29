@@ -1,3 +1,7 @@
+## 0.2.211
+
+- Opening a file in a chat now shows it instead of "No preview": HTML pages (their scripts run, but they cannot reach the internet or the app, with a Source button), Excel sheets (a tab per sheet), Word documents and the text of PowerPoint slides. SVG pictures, and sound and video files, also open now. Download and Share are still there.
+
 ## 0.2.210
 
 - Every session can now search ALL past session transcripts, archived ones included, in about a tenth of a second: the `relaymote_transcripts` tool, or `crt grep "words"` in a terminal. It understands Hindi, Nepali and Tibetan words, and shows the lane, folder, date and the matching text. The index builds itself in the background and then updates every few minutes.

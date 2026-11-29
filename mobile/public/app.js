@@ -2464,6 +2464,87 @@ async function renderPdf(seq) {
   z.onclick = () => { pdfZoom = pdfZoom === 1 ? 2 : 1; z.textContent = pdfZoom === 1 ? 'Zoom' : 'Fit'; draw(); };
 }
 
+// 29-Nov-2026 (Ashwar: "Relaymote app doesn't support yet viewing HTML pages and maybe some other extensions"): in-app previews.
+// HTML runs in a sandboxed iframe with an opaque origin (no cookies, no app storage, no API) and a CSP that allows inline scripts
+// and a few CDNs but NO fetch/XHR/WebSocket, no forms, no frames, no navigation; the page's own files are not loaded (a local
+// file has no neighbours here). xlsx / docx / pptx are read on the phone by small bundled libraries (vendor/), offline.
+const HTML_CSP = "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://cdn.tailwindcss.com https://code.jquery.com; " +
+  "style-src 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; font-src data: https://fonts.gstatic.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+  "img-src data: blob: https:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'";
+function htmlDocFor(src) {
+  // First in the document, so the policy governs everything after it (a page's own head tags cannot precede it).
+  return '<meta http-equiv="Content-Security-Policy" content="' + HTML_CSP.replace(/"/g, '&quot;') + '"><meta name="viewport" content="width=device-width,initial-scale=1">' + src;
+}
+const scriptP = {};
+function loadScript(src) {
+  return scriptP[src] || (scriptP[src] = new Promise((ok, no) => {
+    const el = document.createElement('script');
+    el.src = src; el.onload = ok; el.onerror = () => { delete scriptP[src]; no(new Error('Could not load the viewer')); };
+    document.head.appendChild(el);
+  }));
+}
+async function renderHtml(seq) {
+  const body = $('file-body');
+  const blob = await fileBlob();
+  if (seq !== fileRaw.seq) return;
+  const text = await blob.text();
+  if (seq !== fileRaw.seq) return;
+  const show = (mode) => {
+    if (mode === 'src') body.innerHTML = '<div class="htmlbar"><button class="ghost" data-m="page" type="button">Page</button></div><pre class="code">' + esc(text) + '</pre>';
+    else {
+      body.innerHTML = '<div class="htmlbar"><button class="ghost" data-m="src" type="button">Source</button><span class="empty">Preview: scripts run, nothing is sent out</span></div><iframe class="htmlframe" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>';
+      body.querySelector('iframe').srcdoc = htmlDocFor(text);
+    }
+    body.querySelector('.htmlbar button').onclick = (ev) => show(ev.currentTarget.dataset.m);
+  };
+  show('page');
+}
+async function renderSheet(seq) {
+  const body = $('file-body');
+  await loadScript('/vendor/sheetjs/xlsx.mini.min.js');
+  const X = window.XLSX, blob = await fileBlob();
+  if (seq !== fileRaw.seq) return;
+  const wb = X.read(new Uint8Array(await blob.arrayBuffer()), { type: 'array', cellDates: true, sheetRows: 2000 });
+  const names = wb.SheetNames || [];
+  if (!names.length) { body.innerHTML = '<div class="empty">This workbook has no sheets.</div>'; return; }
+  const draw = (i) => {
+    const html = X.utils.sheet_to_html(wb.Sheets[names[i]], { editable: false });
+    const tbl = (/<table[\s\S]*<\/table>/i.exec(html) || [html])[0];
+    body.innerHTML = '<div class="htmlbar">' + names.map((n, k) => '<button class="ghost' + (k === i ? ' on' : '') + '" data-i="' + k + '" type="button">' + esc(n) + '</button>').join('') + '</div><div class="sheetgrid">' + tbl + '</div>' +
+      '<div class="empty">First 2000 rows of each sheet. Download opens the whole file.</div>';
+    body.querySelectorAll('.htmlbar button').forEach(b => { b.onclick = () => draw(+b.dataset.i); });
+  };
+  draw(0);
+}
+async function renderDocx(seq) {
+  const body = $('file-body');
+  await loadScript('/vendor/mammoth/mammoth.browser.min.js');
+  const blob = await fileBlob();
+  if (seq !== fileRaw.seq) return;
+  const r = await window.mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
+  if (seq !== fileRaw.seq) return;
+  // mammoth emits plain structural HTML; it is still shown in a fully sandboxed frame with no script and no network.
+  body.innerHTML = '<iframe class="htmlframe" sandbox referrerpolicy="no-referrer"></iframe>';
+  body.querySelector('iframe').srcdoc = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src data:; style-src \'unsafe-inline\'"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:15px/1.5 system-ui,sans-serif;padding:12px;margin:0;color:#111;background:#fff}table{border-collapse:collapse}td,th{border:1px solid #bbb;padding:3px 6px}img{max-width:100%}</style>' + r.value;
+}
+async function renderPptx(seq) {
+  const body = $('file-body');
+  await loadScript('/vendor/jszip/jszip.min.js');
+  const blob = await fileBlob();
+  if (seq !== fileRaw.seq) return;
+  const zip = await window.JSZip.loadAsync(await blob.arrayBuffer());
+  const slides = Object.keys(zip.files).filter(n => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.match(/\d+/)[0], 10) - parseInt(b.match(/\d+/)[0], 10));
+  const unxml = (t) => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+  const out = [];
+  for (const n of slides) {
+    const xml = await zip.file(n).async('string');
+    const paras = [...xml.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map(m => [...m[1].matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map(t => t[1]).join('')).filter(Boolean).map(unxml);
+    out.push('<div class="slidecard"><div class="empty">Slide ' + (out.length + 1) + '</div>' + (paras.map(t => '<p>' + esc(t) + '</p>').join('') || '<p class="empty">(no text)</p>') + '</div>');
+  }
+  if (seq !== fileRaw.seq) return;
+  body.innerHTML = out.length ? '<div class="empty">Text of the slides. Download opens the full deck.</div>' + out.join('') : '<div class="empty">No slides found.</div>';
+}
+
 async function openFile(p, sentUrl) {
   showSheet($('fileview'));
   const name = p.split(/[\\/]/).pop() || p, e = extOf(name), seq = ++fileRaw.seq;
@@ -2478,6 +2559,19 @@ async function openFile(p, sentUrl) {
     catch (err) { if (seq === fileRaw.seq) $('file-body').innerHTML = `<div class="empty">${esc(err.message || String(err))}</div>`; }
     return;
   }
+  const viewer = { html: renderHtml, htm: renderHtml, xlsx: renderSheet, xlsm: renderSheet, xls: renderSheet, docx: renderDocx, pptx: renderPptx }[e];
+  if (viewer) {
+    try { await viewer(seq); }
+    catch (err) { if (seq === fileRaw.seq) $('file-body').innerHTML = '<div class="empty">Could not preview this file here (' + esc(err.message || String(err)) + '). Download opens it in another app.</div>'; }
+    return;
+  }
+  if (!sentUrl && e === 'svg') {
+    try { const u = URL.createObjectURL(await fileBlob()); if (seq === fileRaw.seq) $('file-body').innerHTML = '<img class="fileimg" src="' + u + '" alt="' + esc(name) + '">'; }
+    catch (err) { $('file-body').innerHTML = '<div class="empty">' + esc(err.message || String(err)) + '</div>'; }
+    return;
+  }
+  if (!sentUrl && /^(wav|mp3|ogg|oga|opus|m4a|aac|flac)$/.test(e)) { $('file-body').innerHTML = '<audio controls src="' + esc(fileRaw.url) + '"></audio>'; return; }
+  if (!sentUrl && /^(mp4|webm|mov)$/.test(e)) { $('file-body').innerHTML = '<video controls playsinline src="' + esc(fileRaw.url) + '"></video>'; return; }
   if (sentUrl && /^(png|jpe?g|gif|webp|svg)$/.test(e)) {
     $('file-body').innerHTML = `<img class="fileimg" src="${esc(sentUrl)}" alt="${esc(name)}">`;
     return;

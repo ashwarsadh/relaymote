@@ -40,7 +40,7 @@ const JSZip = require(path.join(V, 'jszip', 'jszip.min.js'));
     'fetch("/api/sessions").then(function(){r.fetch="LEAKED";}).catch(function(){r.fetch="blocked"}).finally(function(){' +
     'try{r.parent=typeof window.parent.state}catch(e){r.parent="blocked"}' +
     'parent.postMessage(JSON.stringify(r),"*");});</script>';
-  const files = { 'design.html': [Buffer.from(html), 'text/html'], 'orders.xlsx': [xlsx, 'application/octet-stream'], 'terms.docx': [docx, 'application/octet-stream'], 'deck.pptx': [pptx, 'application/octet-stream'] };
+  const files = { 'design.html': [process.env.FV_HTML ? fs.readFileSync(process.env.FV_HTML) : Buffer.from(html), 'text/html'], 'orders.xlsx': [xlsx, 'application/octet-stream'], 'terms.docx': [docx, 'application/octet-stream'], 'deck.pptx': [pptx, 'application/octet-stream'] };
 
   const fake = await H.fakeDesktop();
   const w = H.world('fileviewers', { settings: { cdpPort: fake.port } });
@@ -92,6 +92,7 @@ const JSZip = require(path.join(V, 'jszip', 'jszip.min.js'));
     check(await until(() => ev(`!!document.querySelector('#file-body iframe.htmlframe')`)), 'an .html file shows in a frame, not the "No preview" message');
     check(!(await ev(`/No preview/.test(document.getElementById('file-body').textContent)`)), 'no "No preview" text for html');
     check(await ev(`document.querySelector('#file-body iframe').getAttribute('sandbox')`) === 'allow-scripts', 'the frame is sandboxed: scripts only (no same-origin, no navigation, no forms)');
+    if (process.env.FV_HTML) { await H.wait(3000); if (process.env.FV_SHOT) fs.writeFileSync(process.env.FV_SHOT, Buffer.from((await cdp('Page.captureScreenshot', { format: 'png' })).result.data, 'base64')); console.log('real file previewed; frame height', await ev(`document.querySelector('#file-body iframe').getBoundingClientRect().height`)); process.exit(0); }
     check(await until(() => ev(`window.__msgs.length > 0`)), 'the page\'s own script ran inside the frame');
     const got = JSON.parse((await ev(`window.__msgs[0] || '{}'`)) || '{}');
     check(got.ran === true, 'script ran', got);

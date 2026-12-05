@@ -148,12 +148,16 @@ function drop(id) {
   return entries;
 }
 
+// 05-Dec-2026 (Ashwar: two requests to the Designer Conductor sat "delivered, waiting for a reply" for 63 and 134 min after it had
+// answered, and each was RE-DELIVERED a minute after the first copy). The old version replaced the \n \r \t escapes BEFORE the
+// doubled backslash, so a Windows path in his message (...\Desktop\new prints, stored in the transcript as ...\\new prints) reached
+// the haystack as "Desktop\ ew prints": the \n of "\new" was eaten as a newline. The needle never matched, so a message that HAD
+// arrived looked missing: never confirmed, and re-sent after 60 s. One pass, left to right, decodes each JSON escape exactly once.
 function unescapeTranscript(t) {
-  return String(t || '')
-    .replace(/\\u([0-9a-fA-F]{4})/g, (m, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/\\[nrt]/g, ' ')
-    .replace(/\\\"/g, '\"')
-    .replace(/\\\\/g, '\\');
+  return String(t || '').replace(/\\(u[0-9a-fA-F]{4}|[\s\S])/g, (m, c) => {
+    if (c.length === 5) return String.fromCharCode(parseInt(c.slice(1), 16));
+    return c === 'n' || c === 'r' || c === 't' ? ' ' : c;
+  });
 }
 
 const NL = String.fromCharCode(10);
@@ -197,6 +201,9 @@ function hayFor(key, raw, dropQueue) {
   return hay;
 }
 
+const ACCEPTED_IDLE_MS = Number(process.env.RELAYMOTE_OUTBOX_ACCEPTED_IDLE_MS) || 5 * 60 * 1000;
+const isBusy = (busy, id) => { try { return !!busy(id); } catch { return true; } };   // unknown = busy: never confirm on a guess
+
 function reconcile(readText, now = Date.now(), busy = null) {
   const entries = load();
   if (!entries.length) return { confirmed: [], suspect: [], checked: 0 };
@@ -218,6 +225,11 @@ function reconcile(readText, now = Date.now(), busy = null) {
     const needle = needleFor(e.text);
     if (needle && hay.includes(needle)) {
       e.state = 'confirmed'; e.confirmedAt = now;
+      confirmed.push(e);
+    } else if (e.acceptedAt && !e.heldByDesktop && busy && (now - e.acceptedAt) > ACCEPTED_IDLE_MS && !isBusy(busy, e.session)) {
+      // 05-Dec: the session took it (a transcript row carries its uuid or text) and has since gone idle, so its turn on it is over.
+      // Whatever odd text kept the needle from matching, "delivered, waiting for a reply" must not stay up for hours.
+      e.state = 'confirmed'; e.confirmedAt = now; e.confirmedVia = 'accepted-idle';
       confirmed.push(e);
     } else if (!e.suspectedAt && (now - e.at) > SUSPECT_MS) {
       let working = false;

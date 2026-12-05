@@ -1,3 +1,7 @@
+## 0.2.212
+
+- Fixed: a message that contains a Windows file path with a folder starting with n, r or t (for example "...\Desktop\new prints") no longer shows "delivered, waiting for a reply" for hours, and is no longer sent to the session a second time. Relaymote misread such a path in the session's record, so it thought the message had never arrived. A message the session has accepted and finished with also clears by itself after 5 minutes.
+
 ## 0.2.211
 
 - Opening a file in a chat now shows it instead of "No preview": HTML pages (their scripts run, but they cannot reach the internet or the app, with a Source button), Excel sheets (a tab per sheet), Word documents and the text of PowerPoint slides. SVG pictures, and sound and video files, also open now. Download and Share are still there.

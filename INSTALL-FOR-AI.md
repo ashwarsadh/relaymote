@@ -86,7 +86,7 @@ If `claude` is not on the PATH, `relaymote mcp install` prints a JSON block to a
 
 ## 5. Connect Claude Desktop (the Main Process Debugger)
 
-Relaymote acts through Claude Desktop's main-process debugger (port 9229, loopback only). Run `relaymote status` and
+Relaymote acts through Claude Desktop's main-process debugger (port 6665, loopback only). Run `relaymote status` and
 look at the *Claude Desktop debugger* line. If it is ✘:
 
 1. If setup printed *Turned on Claude Desktop Developer Mode*, Claude Desktop must restart once to show the

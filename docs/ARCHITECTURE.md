@@ -10,7 +10,7 @@
    ~/.claude/projects/<folder>/<session>.jsonl            (transcripts)   │
                                                                           │
          acts through ────────────────────────────────────────────────────┘
-   Claude Desktop main-process debugger (127.0.0.1:9229)
+   Claude Desktop main-process debugger (127.0.0.1:6665)
 ```
 
 ## Reading is files, acting is the desktop app

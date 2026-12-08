@@ -3670,7 +3670,7 @@ async function renderDiag() {
   add(sw, 'Service worker active', sw ? '' : 'Reload once; it registers on load');
   add(sub, 'Push subscription', sub ? '' : 'Tap the bell after granting permission');
 
-  add(!!(state.boot && state.boot.cdp), 'Desktop link (port 9229)',
+  add(!!(state.boot && state.boot.cdp), 'Desktop link (port 6665)',
       (state.boot && state.boot.cdp) ? '' : 'Claude Desktop debugger unreachable - every write will fail');
 
   el.innerHTML = rows.map(r =>

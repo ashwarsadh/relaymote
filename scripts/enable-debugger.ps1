@@ -1,4 +1,4 @@
-param([switch]$Force, [int]$Port = 9229, [int]$Countdown = 3, [switch]$DryRun, [int]$SnoozeMs = 5000, [int]$MaxSnoozeMs = 60000, [int64]$ProbeSignIn = 0)
+param([switch]$Force, [int]$Port = 6665, [int]$Countdown = 3, [switch]$DryRun, [int]$SnoozeMs = 5000, [int]$MaxSnoozeMs = 60000, [int64]$ProbeSignIn = 0)
 # enable-debugger.ps1 - switch on Claude Desktop's main-process debugger for Relaymote (Windows).
 #
 # Clicks Menu > Developer > Enable Main Process Debugger in the Claude Desktop window through UI
@@ -74,7 +74,13 @@ $DESC = [System.Windows.Automation.TreeScope]::Descendants
 $WHITE = [System.Drawing.Color]::White; $GREEN = [System.Drawing.Color]::FromArgb(110, 220, 140); $RED = [System.Drawing.Color]::FromArgb(255, 130, 120)
 function Log($m) { Write-Host ("[{0}] {1}" -f (Get-Date -f HH:mm:ss), $m) }
 function IsUp { [bool](netstat -ano | Select-String "127.0.0.1:$Port" | Select-String "LISTENING") }
-function Find($name) { $c = New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $name); try { return $root.FindFirst($DESC, $c) } catch { return $null } }
+# 8-Dec: Claude Desktop 18.19841.1 renamed the item to "Enable Main Process Debugger (localhost:6665)": exact name first, then a name that starts with it.
+function Find($name) {
+  $c = New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $name)
+  try { $e = $root.FindFirst($DESC, $c); if ($e) { return $e } } catch { return $null }
+  try { foreach ($x in $root.FindAll($DESC, [System.Windows.Automation.Condition]::TrueCondition)) { $n = $x.Current.Name; if ($n -and $n.StartsWith($name + ' (')) { return $x } } } catch {}
+  return $null
+}
 function WaitFind($name, [int]$ms) { $t = [Environment]::TickCount; do { $e = Find $name; if ($e) { return $e }; Start-Sleep -Milliseconds 80 } while ([Environment]::TickCount - $t -lt $ms); return $null }
 function Center($el) { $r = $el.Current.BoundingRectangle; return @([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) }
 function MoveTo($el) { $p = Center $el; [void][N]::SetCursorPos($p[0], $p[1]) }

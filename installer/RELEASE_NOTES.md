@@ -1,3 +1,7 @@
+## 0.2.214
+
+- Works with the new Claude Desktop (18.19841.1): its debugger now listens on port 6665 and its menu item reads "Enable Main Process Debugger (localhost:6665)". Relaymote uses that port and finds the renamed menu item, so sending messages and starting sessions work again.
+
 ## 0.2.213
 
 - When your PC is restarting Relaymote (code 502, 503 or 504) the phone now says "Reconnecting to your PC ... usually a minute or two, your message is saved and goes by itself" instead of "Your PC can't be reached". The background search-index update now runs every 15 minutes and waits while Relaymote is struggling, to take load off a busy disk.

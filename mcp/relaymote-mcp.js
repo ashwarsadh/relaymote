@@ -518,7 +518,7 @@ const TOOLS = [
         snap = desktop.loadSnapshot();
         source = snap ? `snapshot (LIVE READ FAILED: ${e.message})` : 'none';
       }
-      if (!snap) return { error: 'NO_SNAPSHOT', message: 'No live sidebar and no snapshot. Is the Claude debugger on (port 9229) and the Relaymote daemon running?' };
+      if (!snap) return { error: 'NO_SNAPSHOT', message: 'No live sidebar and no snapshot. Is the Claude debugger on (port 6665) and the Relaymote daemon running?' };
       let fastAll = null;
       try { const f = await desktop.readFastModeAll(); if (f.ok) fastAll = f; } catch {}
       const ageSec = Math.round((Date.now() - Date.parse(snap.at)) / 1000);

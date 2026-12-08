@@ -2634,6 +2634,17 @@ async function outboxTick() {
   outboxBusy = true;
   try { await outboxTickInner(); } finally { outboxBusy = false; }
 }
+// 8-Dec: sends that failed only because the debugger link was down are sent again once it is back (outbox.connFailed).
+async function connRetryTick(live) {
+  if (!live) return;
+  for (const e of outbox.connFailed()) {
+    let r = null;
+    try { r = await redeliver(e, e.text); } catch (x) { r = { ok: false, error: x.message }; }
+    outbox.markConnRetry(e.id, { ok: !!(r && r.ok), uuid: r && r.uuid, delivery: r && r.delivery, error: r && (r.detail || r.error) });
+    log(`outbox: ${e.id} had failed while Desktop was unreachable -- sent again to ${e.session}: ${r && r.ok ? 'ok' : 'FAILED ' + (r && (r.detail || r.error))}`);
+  }
+}
+
 async function outboxTickInner() {
   if (Date.now() - outboxRefreshedAt > 60000) { outboxRefreshedAt = Date.now(); try { await sessions.refresh(); } catch {} }
   const busy = (id) => { const s = sessions.get(id); return !!(s && (s.running || s.dot === 'Running')); };
@@ -2664,13 +2675,7 @@ async function outboxTickInner() {
       sseSend(c, 'outbox', { redelivered: [{ id: e.id, session: e.session, ok: !!(r && r.ok) }] });
     }
   }
-  // 8-Dec: sends that failed only because the debugger link was down are sent again once it is back (outbox.connFailed).
-  if (live) for (const e of outbox.connFailed()) {
-    let r = null;
-    try { r = await redeliver(e, e.text); } catch (x) { r = { ok: false, error: x.message }; }
-    outbox.markConnRetry(e.id, { ok: !!(r && r.ok), uuid: r && r.uuid, delivery: r && r.delivery, error: r && (r.detail || r.error) });
-    log(`outbox: ${e.id} had failed while Desktop was unreachable -- sent again to ${e.session}: ${r && r.ok ? 'ok' : 'FAILED ' + (r && (r.detail || r.error))}`);
-  }
+  await connRetryTick(live);   // 8-Dec: sends that failed only because the debugger link was down are sent again once it is back
   for (const e of acc.failed) {
     log(`outbox: ${e.id} NOT delivered to ${e.session} -- dropped twice`);
     for (const c of clients) {

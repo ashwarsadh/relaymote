@@ -1,4 +1,4 @@
-## 0.2.217
+## 0.2.217 (shipped in 0.2.218)
 
 - A message that could not be handed to Claude because Claude Desktop's link was briefly down (for example during a Claude update) is now sent again by itself once the link is back, instead of staying on "handing it to Claude" until someone notices. It is tried a few times, for up to 6 hours, and a message the session already got is never sent twice.
 

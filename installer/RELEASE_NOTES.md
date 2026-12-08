@@ -1,3 +1,7 @@
+## 0.2.213
+
+- When your PC is restarting Relaymote (code 502, 503 or 504) the phone now says "Reconnecting to your PC ... usually a minute or two, your message is saved and goes by itself" instead of "Your PC can't be reached". The background search-index update now runs every 15 minutes and waits while Relaymote is struggling, to take load off a busy disk.
+
 ## 0.2.212
 
 - Fixed: a message that contains a Windows file path with a folder starting with n, r or t (for example "...\Desktop\new prints") no longer shows "delivered, waiting for a reply" for hours, and is no longer sent to the session a second time. Relaymote misread such a path in the session's record, so it thought the message had never arrived. A message the session has accepted and finished with also clears by itself after 5 minutes.

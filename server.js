@@ -774,8 +774,10 @@ async function evictWedgedHolder(reason) {
     setInterval(versionTick, 5 * 60000);
     // 27-Nov: transcript search index (lib/transcript-index.js). A detached low-priority child reads only the bytes transcripts gained;
     // the lock file stops two at once. The first build of ~38 GB is the same command and takes ~15 min.
-    const crtTick = () => { try { const c = require('./lib/launch').spawnHidden(process.execPath, ['--no-warnings', path.join(__dirname, 'bin', 'crt.js'), 'update']); if (c && c.unref) c.unref(); } catch (e) { orch.log('transcript index: ' + e.message); } };
-    setTimeout(crtTick, 90000); setInterval(crtTick, 5 * 60000);
+    // 8-Dec: the daemon's loop stalled for minutes on a saturated disk (a VM plus Defender) and the tray restarted it, which phones saw
+    // as a 502. The index update stats ~24k files, so it now runs every 15 min and stands down while a stall was noted in the last 5 min.
+    const crtTick = () => { try { try { const st = JSON.parse(fs.readFileSync(path.join(config.STATE, 'loop-stall.json'), 'utf8')); if (Date.now() - Date.parse(st.at) < 5 * 60000) return; } catch {} const c = require('./lib/launch').spawnHidden(process.execPath, ['--no-warnings', path.join(__dirname, 'bin', 'crt.js'), 'update']); if (c && c.unref) c.unref(); } catch (e) { orch.log('transcript index: ' + e.message); } };
+    setTimeout(crtTick, 90000); setInterval(crtTick, 15 * 60000);
     setInterval(() => { follow.tick().catch(e => orch.log('follow Claude: ' + e.message)); }, 5000);
     setInterval(() => { if (config.mod('accounts')) require('./lib/account-sync').autoTick({ offThread: true }).then(r => { if (r && (r.applied || r.error)) orch.log('accounts auto-sync: ' + (r.error || r.applied + ' change(s) written')); }).catch(e => orch.log('accounts auto-sync: ' + e.message)); }, 15000);
     // Boot window: Desktop not running yet when Relaymote starts -> the pass that waits for a closed Desktop runs now.

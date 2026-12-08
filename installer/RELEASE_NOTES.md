@@ -1,3 +1,7 @@
+## 0.2.215
+
+- Relaymote now finds Claude Desktop's debugger port by itself instead of assuming one, so it works with both older Claude builds (port 9229) and newer ones (port 6665, menu item "Enable Main Process Debugger (localhost:6665)"), and remembers the port that worked. After every Claude update a self-test logs which Claude build it found and which port and variant it is using (`state/cdp-selftest.json`).
+
 ## 0.2.214
 
 - Works with the new Claude Desktop (18.19841.1): its debugger now listens on port 6665 and its menu item reads "Enable Main Process Debugger (localhost:6665)". Relaymote uses that port and finds the renamed menu item, so sending messages and starting sessions work again.

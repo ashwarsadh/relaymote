@@ -39,7 +39,7 @@ function openBrowser(url) {
   if (WIN) spawn('cmd', ['/c', 'start', '', url], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   else spawn(process.platform === 'darwin' ? 'open' : 'xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
 }
-const cdpUp = () => get(config.get().cdpPort, '/json/version', 1500).then(r => !!r);
+const cdpUp = () => require('../lib/cdp-port').resolve(config.get().cdpPort).then(p => !!p);
 
 const portClash = async () => !(await running()) && !!(await get(config.get().port, '/'));
 const clashHelp = () => `Port ${config.get().port} is used by another program. Pick free ports: set "port" and "appPort" in ${config.SETTINGS_FILE}, then run "relaymote start".`;
@@ -66,7 +66,7 @@ async function doctor() {
   ok(fs.existsSync(claudeDir), 'Claude Desktop data found', 'Install Claude Desktop and sign in: https://claude.ai/download');
   if (fs.existsSync(claudeDir)) ok(devMode(false), 'Claude Desktop Developer Mode on', 'Run `relaymote setup`, or in Claude Desktop: Help > Troubleshooting > Enable Developer Mode.');
   const cdp = await cdpUp();
-  ok(cdp, `Claude Desktop debugger on port ${config.get().cdpPort}`, 'In Claude Desktop: Help > Troubleshooting > Enable Developer Mode, then Developer > Enable Main Process Debugger. Or run `relaymote debugger`.');
+  ok(cdp, `Claude Desktop debugger on port ${require('../lib/cdp-port').portSync(config.get().cdpPort)}`, 'In Claude Desktop: Help > Troubleshooting > Enable Developer Mode, then Developer > Enable Main Process Debugger. Or run `relaymote debugger`.');
   const up = await running();
   ok(up, 'Relaymote daemon running', (await portClash()) ? clashHelp() : 'Run `relaymote start`.');
   let mcp = false;

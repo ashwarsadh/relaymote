@@ -73,7 +73,7 @@ async function newSession(opts = {}) {
              note: 'Folder and model checked. No session was created.' };
   }
   if (!(await desktop.cdpAvailable())) {
-    return { ok: false, error: 'CDP_UNAVAILABLE', message: "Claude Desktop's debugger is not reachable on 127.0.0.1:6665. Nothing was created." };
+    return { ok: false, error: 'CDP_UNAVAILABLE', message: "Claude Desktop's debugger is not reachable on 127.0.0.1:6665 or 9229. Nothing was created." };
   }
 
   const conn = await desktop.connect(await desktop.wsUrl(), { evalTimeout: 30000 });

@@ -1738,7 +1738,7 @@ async function handle(req, res) {
   if (p === '/api/desktop') {
     const cdp = await require('../lib/heal').checkCdp();
     cdpVal = !!cdp.healthy; cdpAt = Date.now();
-    return json(res, 200, { ok: true, platform: process.platform, cdp: cdpShown(), cdpPort: config.get().cdpPort, desktop: deskNow(),
+    return json(res, 200, { ok: true, platform: process.platform, cdp: cdpShown(), cdpPort: require('../lib/cdp-port').portSync(config.get().cdpPort), desktop: deskNow(),
       desktopData: fs.existsSync(path.join(config.APPDATA, 'Claude')), devMode: devModeOn(), canAutoEnable: process.platform === 'win32' });
   }
   if (p === '/api/desktop/dev-mode' && req.method === 'POST') {

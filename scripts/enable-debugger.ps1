@@ -73,7 +73,8 @@ $UIA = [System.Windows.Automation.AutomationElement]; $root = $UIA::RootElement
 $DESC = [System.Windows.Automation.TreeScope]::Descendants
 $WHITE = [System.Drawing.Color]::White; $GREEN = [System.Drawing.Color]::FromArgb(110, 220, 140); $RED = [System.Drawing.Color]::FromArgb(255, 130, 120)
 function Log($m) { Write-Host ("[{0}] {1}" -f (Get-Date -f HH:mm:ss), $m) }
-function IsUp { [bool](netstat -ano | Select-String "127.0.0.1:$Port" | Select-String "LISTENING") }
+# 8-Dec: old builds open 9229, new ones 6665: any of them (or the asked-for port) means the debugger is on.
+function IsUp { foreach ($p in @($Port, 6665, 9229) | Select-Object -Unique) { if (netstat -ano | Select-String "127.0.0.1:$p\s" | Select-String "LISTENING") { return $true } }; return $false }
 # 8-Dec: Claude Desktop 18.19841.1 renamed the item to "Enable Main Process Debugger (localhost:6665)": exact name first, then a name that starts with it.
 function Find($name) {
   $c = New-Object System.Windows.Automation.PropertyCondition($UIA::NameProperty, $name)

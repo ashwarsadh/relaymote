@@ -1143,7 +1143,7 @@ async function doSend(id, text, attachments, { noUi = false, onSlip = null } = {
         if (slip) outbox.markSent(slip.id, { ok: true, delivery: 'generating', proven: true });
         return { ok: true, recoveredAfter: why, attempts: attempt, outboxId: slip && slip.id };
       }
-      if (!/timeout/i.test(why)) {
+      if (!/timeout|ECONNREFUSED|no cdp targets/i.test(why) || attempt === 3 && !/timeout/i.test(why)) {   // 8-Dec: a refused debugger connection is retried too (the port is re-discovered on each call)
         if (slip) outbox.markSent(slip.id, { ok: false, error: why });
         return { ok: false, error: why, outboxId: slip && slip.id };
       }
@@ -2663,6 +2663,13 @@ async function outboxTickInner() {
       if (isSubuser(c.identity) && !c.identity.sessions.has(e.session)) continue;
       sseSend(c, 'outbox', { redelivered: [{ id: e.id, session: e.session, ok: !!(r && r.ok) }] });
     }
+  }
+  // 8-Dec: sends that failed only because the debugger link was down are sent again once it is back (outbox.connFailed).
+  if (live) for (const e of outbox.connFailed()) {
+    let r = null;
+    try { r = await redeliver(e, e.text); } catch (x) { r = { ok: false, error: x.message }; }
+    outbox.markConnRetry(e.id, { ok: !!(r && r.ok), uuid: r && r.uuid, delivery: r && r.delivery, error: r && (r.detail || r.error) });
+    log(`outbox: ${e.id} had failed while Desktop was unreachable -- sent again to ${e.session}: ${r && r.ok ? 'ok' : 'FAILED ' + (r && (r.detail || r.error))}`);
   }
   for (const e of acc.failed) {
     log(`outbox: ${e.id} NOT delivered to ${e.session} -- dropped twice`);

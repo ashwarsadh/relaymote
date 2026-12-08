@@ -297,9 +297,26 @@ function markResent(id, { ok, error, now = Date.now() } = {}) {
 
 // True once the outbox has re-delivered this entry: the original send, if it ever wakes, must not type it again.
 const overtaken = (id) => { const e = id && get(id); return !!(e && (e.resendingAt || e.resentAt || e.state === 'confirmed')); };
+// 8-Dec: Claude Desktop's debugger went away for ~5 min after an update; sends that hit "connect ECONNREFUSED" were marked failed and
+// nothing ever tried them again (the staff PC showed "handing it to Claude" for over an hour). A refusal to connect means the message
+// certainly did not arrive, so once the link is back it is sent again, plain, a few times at most, and never after 6 hours.
+const CONN_ERR = /ECONNREFUSED|no cdp targets|cdp (probe |connect )?timeout|ws module unavailable|BG_TIMEOUT/i;
+function connFailed(now = Date.now()) {
+  return load().filter(e => e.state === 'failed' && !e.notDelivered && CONN_ERR.test(String(e.error || '')) && (e.connTries || 0) < 5
+    && now - e.at < 6 * 3600e3 && now - (e.connTriedAt || 0) > 60000);
+}
+function markConnRetry(id, { ok, uuid, delivery, error, now = Date.now() } = {}) {
+  const entries = load(); const e = entries.find(x => x.id === id);
+  if (!e) return null;
+  e.connTries = (e.connTries || 0) + 1; e.connTriedAt = now;
+  if (ok) { e.state = 'pending'; e.error = null; e.delivery = delivery || 'accepted'; if (uuid && !e.uuid) e.uuid = uuid; }
+  else e.error = String(error || e.error);
+  save(entries); return e;
+}
+
 function markResending(id, now = Date.now()) {
   const entries = load(); const e = entries.find(x => x.id === id);
   if (e) { e.resendingAt = now; save(entries); }
 }
 
-module.exports = { hayFor, hayWork: () => hayWork, _resetHay() { hayMemo.clear(); hayWork = 0; }, flush, _reset() { mem = null; dirty = false; memMtime = 0; looked = 0; }, overtaken, markResending, STUCK_MS, redeliveryText, canRedeliver, RESEND_WINDOW_MS, checkAccepted, markResent, arrivedIn, ACCEPT_MS, withoutQueueOps, add, setUuid, markSent, pending, get, drop, reconcile, load, norm, needleFor, unescapeTranscript, SUSPECT_MS, BUSY_CAP_MS, KEEP_MS, FILE };
+module.exports = { connFailed, markConnRetry, CONN_ERR, hayFor, hayWork: () => hayWork, _resetHay() { hayMemo.clear(); hayWork = 0; }, flush, _reset() { mem = null; dirty = false; memMtime = 0; looked = 0; }, overtaken, markResending, STUCK_MS, redeliveryText, canRedeliver, RESEND_WINDOW_MS, checkAccepted, markResent, arrivedIn, ACCEPT_MS, withoutQueueOps, add, setUuid, markSent, pending, get, drop, reconcile, load, norm, needleFor, unescapeTranscript, SUSPECT_MS, BUSY_CAP_MS, KEEP_MS, FILE };

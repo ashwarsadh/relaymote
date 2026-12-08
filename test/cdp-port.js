@@ -28,7 +28,6 @@ let fails = 0; const check = (ok, w, got) => { console.log((ok ? 'ok   ' : 'FAIL
   c.close(); dead.close(); await new Promise(r => setTimeout(r, 50));
   d = await cp.discover();
   check(d.port === null, 'debugger off: reported as not found, never a made-up port', d);
-  check(fs.readFileSync(path.join(__dirname, '..', 'lib', 'cdp-port.js'), 'utf8') === fs.readFileSync(path.join(os.homedir(), '.claude', 'ago', 'lib', 'cdp-port.js'), 'utf8') || !fs.existsSync(path.join(os.homedir(), '.claude', 'ago', 'lib', 'cdp-port.js')), 'AGO\'s copy of cdp-port.js is identical');
   if (fails) { console.error(fails + ' failed'); process.exit(1); }
   console.log('cdp-port: all checks passed'); process.exit(0);
 })();

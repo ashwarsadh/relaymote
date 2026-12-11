@@ -3597,7 +3597,7 @@ function usageBar(pct) {
 function paintUsage(u, forThisSession) {
   const el = $('usage');
   if (!el) return;
-  if (!u) { el.innerHTML = '<div class="empty">Could not read usage from the desktop.</div>'; return; }
+  if (!u) { el.innerHTML = '<div class="empty">Could not read usage from the desktop just now. Reopen this sheet to try again.</div>'; return; }
   const rows = [];
   if (u.context) {
     rows.push(forThisSession
@@ -3622,6 +3622,11 @@ function paintUsage(u, forThisSession) {
               (m.resets ? `<div class="unote">${esc(m.resets)}</div>` : ''));
   }
   if (u.plan) rows.push(`<div class="unote">Plan · ${esc(u.plan)}</div>`);
+  if (u.stale && u.at) {
+    const mins = Math.max(1, Math.round((Date.now() - u.at) / 60000));
+    const age = mins < 90 ? mins + ' min' : mins < 2880 ? Math.round(mins / 60) + ' h' : Math.round(mins / 1440) + ' d';
+    rows.unshift(`<div class="unote">Last known, read ${age} ago. Claude Desktop could not be reached just now; it retries by itself.</div>`);
+  }
   el.innerHTML = rows.join('') || '<div class="empty">No usage figures on screen.</div>';
 
   const b = document.getElementById('btn-usage-ctx');

@@ -1,3 +1,7 @@
+## 0.2.222
+
+- Usage on the phone works again after Claude 19.9903.0 removed the usage button Relaymote used to read. It now reads the same usage figures Claude Desktop reads (plan, weekly limit, per-model limits, context window), without touching the PC screen. If Claude cannot be reached, the last reading is shown with its age instead of an error.
+
 ## 0.2.221
 
 - The "next step" question Claude Desktop shows at the end of a turn (with its Yes / Not now buttons) now appears in Relaymote on the phone, with the same buttons. Tapping one sends that answer back to the session. The phone alert for such a question now says what is asked.

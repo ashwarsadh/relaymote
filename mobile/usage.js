@@ -69,7 +69,7 @@ function parse(text, label) {
   };
 }
 
-async function readUsage(sessionId, opts = {}) {
+async function readUsageDom(sessionId, opts = {}) {
   const panel = !!opts.panel;
   if (!(await desktop.cdpAvailable())) {
     return { ok: false, error: 'CDP_UNAVAILABLE', message: "Claude Desktop's debugger is not reachable." };
@@ -127,4 +127,111 @@ async function readUsage(sessionId, opts = {}) {
   } finally { conn.close(); }
 }
 
-module.exports = { readUsage, parse, LABEL_RE, FIND_JS };
+// ---- 12-Dec-2026 (Ashwar: "Relaymote can't see usage") ----
+// Claude 19.9903.0 removed the "Usage, Weekly · …" control, so the screen read failed with NO_USAGE_CONTROL for
+// good. Desktop's own page now asks claude.ai's /api/organizations/<org>/usage; Relaymote asks the same, from
+// inside that page (its session cookie), so nothing is clicked and the PC window is never touched. The screen read
+// stays as a second try, and the last good reading is kept so the phone shows "as of <age>" instead of an error.
+const fs = require('fs'), os = require('os'), path = require('path');
+const STATE = path.join(os.homedir(), '.relaymote', 'state');
+const LAST = path.join(STATE, 'usage-last.json');
+
+function orgIdFromScope() {
+  try { return String(JSON.parse(fs.readFileSync(path.join(STATE, 'account-scope.json'), 'utf8')).orgId || ''); } catch { return ''; }
+}
+
+const fmtReset = (iso) => {
+  const t = Date.parse(iso || '');
+  if (!t) return null;
+  const s = new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  return 'Resets ' + s + ' IST';
+};
+const tierName = (t) => {
+  const m = String(t || '').match(/(pro|max)(?:_(\d+)x)?/i);
+  return m ? m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + (m[2] ? ' ' + m[2] + 'x' : '') : (t || null);
+};
+
+/** Pure: the /usage + rate_limits JSON -> the same shape parse() returns. */
+function fromApi(u, rl) {
+  u = u || {};
+  const lim = Array.isArray(u.limits) ? u.limits : [];
+  const pick = (kindRe) => lim.find(l => kindRe.test(String(l.kind || '')) && l.percent != null);
+  const win = (l, fb) => {
+    const pct = l ? Number(l.percent_precise != null ? l.percent_precise : l.percent) : (fb && fb.utilization != null ? Number(fb.utilization) : null);
+    if (pct == null || isNaN(pct)) return null;
+    return { pct: Math.round(pct), resets: fmtReset(l ? l.resets_at : fb && fb.resets_at) };
+  };
+  const five = win(pick(/session|five_hour|5h/i), u.five_hour);
+  const week = win(pick(/^weekly_all$/i), u.seven_day);
+  const perModel = [];
+  for (const l of lim) {
+    if (!/^weekly_scoped$/i.test(String(l.kind || ''))) continue;
+    const sc = l.scope || {};
+    const name = (sc.model && sc.model.display_name) || (sc.surface && (sc.surface.display_name || sc.surface)) || 'scoped';
+    perModel.push({ name: String(name), pct: Math.round(Number(l.percent_precise != null ? l.percent_precise : l.percent) || 0), resets: fmtReset(l.resets_at) });
+  }
+  if (!lim.length) for (const [k, n] of [['seven_day_opus', 'Opus'], ['seven_day_sonnet', 'Sonnet'], ['seven_day_cowork', 'Cowork']]) {
+    const w = win(null, u[k]); if (w) perModel.push({ name: n, pct: w.pct, resets: w.resets });
+  }
+  const ex = u.extra_usage || {};
+  return {
+    plan: tierName(rl && rl.rate_limit_tier),
+    context: null,
+    fiveHour: five, weekly: week, weeklyModels: perModel,
+    extra: ex.is_enabled ? { enabled: true, pct: ex.utilization != null ? Number(ex.utilization) : null } : { enabled: false },
+    raw: '',
+  };
+}
+
+async function readViaApi(sessionId) {
+  const conn = await desktop.connect(await desktop.wsUrl());
+  try {
+    const CID = await desktop.pickChat(conn);
+    const org = orgIdFromScope();
+    const js = `(async function(){
+      var ORG=${JSON.stringify(org)}, SID=${JSON.stringify(/^local_[\w-]+$/.test(String(sessionId || '')) ? sessionId : '')};
+      async function g(u){ var r=await fetch(u,{credentials:'include'}); if(!r.ok) throw new Error('HTTP '+r.status+' '+u.split('/').pop()); return r.json(); }
+      if(!ORG){ var o=await g('/api/organizations'); ORG=(Array.isArray(o)&&o[0]&&o[0].uuid)||''; }
+      if(!ORG) throw new Error('no organization');
+      var usage=await g('/api/organizations/'+ORG+'/usage'), rl=null;
+      try{ rl=await g('/api/organizations/'+ORG+'/rate_limits'); }catch(e){}
+      var ctx=null;
+      if(SID){ try{ var c=await window['claude.web'].LocalSessions.getContextUsageSummary(SID); if(c&&c.maxTokens) ctx={used:c.totalTokens,total:c.maxTokens,pct:c.percentage}; }catch(e){} }
+      return JSON.stringify({usage:usage, rl:rl && {rate_limit_tier:rl.rate_limit_tier}, ctx:ctx});
+    })()`;
+    const raw = await conn.evaluate(desktop.rEval(CID, js));
+    const o = JSON.parse(String(raw));
+    const r = fromApi(o.usage, o.rl);
+    const k = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1000) + 'k';
+    if (o.ctx) r.context = { used: k(o.ctx.used), total: k(o.ctx.total), pct: Number(o.ctx.pct) };
+    return r;
+  } finally { conn.close(); }
+}
+
+function saveLast(u) { try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(LAST, JSON.stringify({ at: Date.now(), usage: u })); } catch {} }
+function loadLast() { try { return JSON.parse(fs.readFileSync(LAST, 'utf8')); } catch { return null; } }
+
+async function readUsage(sessionId, opts = {}) {
+  let apiErr = '';
+  if (await desktop.cdpAvailable()) {
+    try {
+      const a = await readViaApi(sessionId);
+      if (a && (a.weekly || a.fiveHour || a.weeklyModels.length)) {
+        const out = { ok: true, source: 'api', ...a, openedPanel: false, forSession: a.context ? sessionId : null };
+        saveLast(out);
+        return out;
+      }
+      apiErr = 'the usage reply had no figures';
+    } catch (e) { apiErr = e.message; }
+    const d = await readUsageDom(sessionId, opts);
+    if (d && d.ok && (d.weekly || d.fiveHour || (d.weeklyModels || []).length)) { saveLast(d); return d; }
+    const last = loadLast();
+    if (last && last.usage) return { ...last.usage, ok: true, stale: true, at: last.at, source: 'last-known', why: apiErr };
+    return d && !d.ok ? { ...d, apiError: apiErr } : { ok: false, error: 'NO_USAGE', message: 'No usage figures: ' + apiErr };
+  }
+  const last = loadLast();
+  if (last && last.usage) return { ...last.usage, ok: true, stale: true, at: last.at, source: 'last-known', why: "Claude Desktop's debugger is not reachable" };
+  return { ok: false, error: 'CDP_UNAVAILABLE', message: "Claude Desktop's debugger is not reachable." };
+}
+
+module.exports = { readUsage, readUsageDom, parse, fromApi, LABEL_RE, FIND_JS };

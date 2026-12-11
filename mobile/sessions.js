@@ -1032,21 +1032,36 @@ function questionInFile(file, { maxBytes = 2 * 1024 * 1024 } = {}) {
       TOOL_RESULT_ID.lastIndex = 0;
       while ((m = TOOL_RESULT_ID.exec(line))) asks.delete(m[1]);
     }
-    if (!line.includes('AskUserQuestion')) return;
+    // 11-Dec (Ashwar: the desktop's next-step question never reached the phone): a turn that ends on
+    // mcp__ccd_turn__wrap_up carries `ask` + `actions:[{label}]`. It is answered by a typed turn, not a tool_result,
+    // so it stays open until the next user row. Kept under its own key so a tool_result for its id cannot close it.
+    if (line.includes('"type":"user"') && !line.includes('"tool_result"')) {
+      for (const k of [...asks.keys()]) if (String(k).startsWith('wrap:')) asks.delete(k);
+    }
+    if (!line.includes('AskUserQuestion') && !line.includes('wrap_up')) return;
     const row = parseRow(line.trim());
     const content = row && row.message && row.message.content;
     if (!Array.isArray(content)) return;
     for (const b of content) {
       if (!b || typeof b !== 'object') continue;
+      if (b.type === 'tool_use' && /wrap_up$/.test(String(b.name || '')) && b.input && String(b.input.ask || '').trim()
+          && Array.isArray(b.input.actions) && b.input.actions.length) {
+        for (const k of [...asks.keys()]) if (String(k).startsWith('wrap:')) asks.delete(k);
+        asks.set('wrap:' + (b.id || at), { wrap: true, input: { questions: [{
+          header: 'Next step', question: String(b.input.ask).slice(0, 400), multiSelect: false,
+          options: b.input.actions.slice(0, 6).map(o => ({ label: String((o && o.label) || '').slice(0, 80), description: '' })).filter(o => o.label),
+        }] }, at });
+        continue;
+      }
       if (b.type === 'tool_use' && b.name === 'AskUserQuestion' && b.id) { asks.delete(b.id); asks.set(b.id, { input: b.input || {}, at }); }
       if (b.type === 'tool_result' && b.tool_use_id) asks.delete(b.tool_use_id);
     }
   });
   let out = null;
-  for (const [id, { input, at }] of st) {
+  for (const [id, { input, at, wrap }] of st) {
     if (at < from) continue;
     const qs = Array.isArray(input.questions) ? input.questions : [];
-    if (qs.length) out = { id, questions: qs };
+    if (qs.length) out = { id, questions: qs, ...(wrap ? { wrap: true } : {}) };
   }
   return out;
 }

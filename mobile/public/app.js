@@ -2939,7 +2939,8 @@ $('question').addEventListener('click', async (e) => {
     });
     uiJobs.set(d.jobId, {
       label: 'Answer',
-      done: (r) => r && r.fallback === 'message'
+      done: (r) => r && r.why === 'next-step' ? 'Sent: "' + String(r.sentText || '').slice(0, 80) + '"'
+        : r && r.fallback === 'message'
         ? 'No question box was open on the PC, so your answer went as a message: "' + String(r.sentText || '').slice(0, 80) + '"'
         : 'Answered',
       revert: restore,

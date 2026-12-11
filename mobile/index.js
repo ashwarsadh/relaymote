@@ -639,6 +639,13 @@ async function notifyAttention(all) {
       let tm; const late = new Promise(r => { tm = setTimeout(() => r('late'), APPROVAL_PEEK_MS); });
       if (await Promise.race([approvalEvent(s, evt).catch(() => {}), late]) === 'late') log(`notify: approval read for ${s.id} still waiting after ${APPROVAL_PEEK_MS / 1000}s; alert sent without its buttons`);
       clearTimeout(tm);
+      // 11-Dec: a next-step question (wrap_up) is read from the transcript, no PC window needed: the alert says what is asked.
+      if (evt.kind === 'awaiting') {
+        try {
+          const wq = sessions.pendingQuestion(s);
+          if (wq && wq.wrap) evt.body = String(wq.questions[0].question).slice(0, 200) + ' · ' + wq.questions[0].options.map(o => o.label).join(' / ').slice(0, 60);
+        } catch {}
+      }
     }
     let aud = null;
     try { require('./principal-touch').refresh(board.CONDUCTOR_DIR, (id) => sessions.transcriptPath(sessions.get(id))); aud = alertAudience(s); }
@@ -2316,6 +2323,16 @@ async function handle(req, res) {
         // 26-Oct: answering on the card opens the session on the PC. While the PC is in use, or for another principal,
         // the tap goes as a message through the background route instead (the window is never touched).
         const busy = windowBusy(req, url);
+        // 11-Dec: a wrap_up next-step question has no card the PC could click for it; the tap is simply his reply.
+        let wrapQ = null;
+        try { const sq = sessions.get(body.id); wrapQ = sq ? sessions.pendingQuestion(sq) : null; } catch {}
+        if (wrapQ && wrapQ.wrap) {
+          const text = answersAsText(body.answers);
+          if (!text) return { ok: false, error: 'NOTHING_TO_SEND', message: 'No answer was picked.' };
+          log(`answer ${body.id}: next-step question -> sent as his reply "${text.slice(0, 60)}"`);
+          const s = await doSend(body.id, text, [], { noUi: !!busy });
+          return { ...s, fallback: 'message', sentText: text, why: 'next-step' };
+        }
         if (busy) {
           const text = answersAsText(body.answers);
           if (!text) return { ok: false, error: 'NOTHING_TO_SEND', message: 'No answer was picked, and the PC is not opened for it (' + busy + ').' };

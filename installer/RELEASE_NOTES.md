@@ -1,3 +1,7 @@
+## 0.2.223
+
+- When the PC's Remote Desktop window has been closed, Windows stops delivering clicks to the session and Relaymote could not switch Claude's link on ("nobody is signed in to the PC's screen"). Relaymote now reattaches its own session to the PC itself (nothing is logged off or restarted; connecting with Remote Desktop later takes the session back), at most 3 times an hour. The phone message was reworded to say so.
+
 ## 0.2.222
 
 - Usage on the phone works again after Claude 19.9903.0 removed the usage button Relaymote used to read. It now reads the same usage figures Claude Desktop reads (plan, weekly limit, per-model limits, context window), without touching the PC screen. If Claude cannot be reached, the last reading is shown with its age instead of an error.

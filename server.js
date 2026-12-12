@@ -206,6 +206,14 @@ async function debuggerTick() {
   deskState.note({ debugger: { code: r.code, message: r.message, at: Date.now() }, cdp: r.ok ? await desktop.cdpAvailable() : false });
   if (r.code === 3 && deskState.ensureDevMode()) orch.log('Developer Mode was off — switched it on in developer_settings.json; Claude Desktop must be restarted to read it');
   if (r.ok) { lastCdpOk = true; debuggerTries = 0; lastDebuggerWait = null; orch.log('debugger auto-enable: on again (switch-on took ' + Math.round((r.ms || 0) / 1000) + ' s)'); return; }
+  // 12-Dec: a closed Remote Desktop window leaves the session "disconnected", and Windows delivers no clicks to it.
+  // Reattach Relaymote's own session to the PC's console (tscon): nothing is logged off or restarted, and the next
+  // Remote Desktop connection takes it back. Off with autoReconnectSession:false.
+  if (r.code === 8 && config.get().autoReconnectSession !== false) {
+    const rc = await require('./lib/session-reconnect').reconnect(orch.log).catch(e => ({ ok: false, message: e.message }));
+    deskState.note({ reconnect: { ok: !!rc.ok, message: rc.message, at: Date.now() } });
+    if (rc.ok) { debuggerNext = 0; return; }
+  }
   if (DEBUGGER_WAITING.has(r.code)) {
     // Just started: its window is still loading, so the burst retries in seconds rather than a minute.
     debuggerNext = early ? 0 : Date.now() + 60000;

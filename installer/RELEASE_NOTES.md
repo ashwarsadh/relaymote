@@ -1,3 +1,7 @@
+## 0.2.227
+
+- Staff sign-in no longer loops back to the email screen after a correct code. If the browser loses the "fresh sign-in" cookie, the PC now also remembers the Continue tap for 10 minutes for the same address and browser, and a stale duplicate cookie no longer hides the live one. A return without either is logged with the reason.
+
 ## 0.2.226
 
 - The transcript search index no longer grows without limit (it had reached 3.7 GB). It now indexes only transcripts touched in the last 60 days, stores shorter tool output, and after each update drops its oldest rows if the file is over 1.5 GB. Settings: transcriptIndexDir (put it on another drive), transcriptIndexDays, transcriptIndexMaxMB.

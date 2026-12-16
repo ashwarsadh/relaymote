@@ -116,18 +116,36 @@ const OTP_WINDOW_S = 90 * 24 * 3600;
 // renewed while in use; ⏻ Log out still ends it at once.
 const SUB_SESSION_H = () => Number(((config.get().remote || {}).access || {}).subSessionHours) || 2160;
 const ssSig = (kind, email, exp) => crypto.createHmac('sha256', TOKEN).update(kind + '|' + String(email).toLowerCase() + '|' + exp).digest('hex');
-function cookieVal(req, name) {
+function cookieVals(req, name) {
+  const out = [];
   for (const part of String(req.headers.cookie || '').split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
+    if (k === name) { try { out.push(decodeURIComponent(v.join('='))); } catch {} }
   }
-  return null;
+  return out;
 }
+function cookieVal(req, name) { return cookieVals(req, name)[0] || null; }
+// 16-Dec (Sagar, designer: the code worked and he was asked for his email again): a browser can hold more than one cookie of
+// a name, and the first listed is not always the live one, so any valid copy counts.
 function signedCookieOk(req, name, kind, email) {
-  const v = cookieVal(req, name);
-  const m = /^(\d+)\.([0-9a-f]{64})$/.exec(v || '');
-  if (!m || Number(m[1]) < Date.now()) return false;
-  return safeEq(m[2], ssSig(kind, email, m[1]));
+  return cookieVals(req, name).some((v) => {
+    const m = /^(\d+)\.([0-9a-f]{64})$/.exec(v || '');
+    return !!m && Number(m[1]) >= Date.now() && safeEq(m[2], ssSig(kind, email, m[1]));
+  });
+}
+// The same browser, seen by the server: Continue is remembered for 10 min against that email + network address + browser
+// string, so a browser that lost the cookie (blocked, dropped, not stored) still gets in once, while a different browser
+// that happens to hold a stale team session (the 27-Oct Sanjay case) does not.
+const startedSignIn = new Map();
+const browserKey = (req, email) => [String(email).toLowerCase(), String(req.headers['cf-connecting-ip'] || (req.socket && req.socket.remoteAddress) || ''), String(req.headers['user-agent'] || '')].join('|');
+function noteSignInStart(req, email) {
+  const now = Date.now();
+  for (const [k, t] of startedSignIn) if (now - t > 600e3) startedSignIn.delete(k);
+  startedSignIn.set(browserKey(req, email), now);
+}
+function signInStartedHere(req, email) {
+  const t = startedSignIn.get(browserKey(req, email));
+  return !!t && Date.now() - t < 600e3;
 }
 function signedCookie(name, kind, email, maxAgeS, secure) {
   const exp = Date.now() + maxAgeS * 1000;
@@ -187,7 +205,11 @@ async function resolveIdentity(req, url) {
         if (exp - Date.now() < SUB_SESSION_H() * 3600e3 * 0.9) sp.renewSS = true;
         return sp;
       }
-      return { kind: 'reauth', principal: key, email: id.email, pending: signedCookieOk(req, 'baton_otp', 'otp', id.email) };
+      const viaCookie = signedCookieOk(req, 'baton_otp', 'otp', id.email);
+      const pending = viaCookie || signInStartedHere(req, id.email);
+      if (!pending) log(`access: ${id.email} returned with no Continue mark (baton_otp cookie ${cookieVals(req, 'baton_otp').length ? 'present but not valid' : 'absent'}; cookies: ${String(req.headers.cookie || '').split(';').map(c => c.trim().split('=')[0]).filter(Boolean).join(',') || 'none'})`);
+      else if (!viaCookie) log(`access: ${id.email} returned without the baton_otp cookie; accepted by the server's own note of Continue (same address and browser, under 10 min)`);
+      return { kind: 'reauth', principal: key, email: id.email, pending };
     }
   }
   const k = url.searchParams.get('k');
@@ -1230,6 +1252,7 @@ async function handle(req, res) {
       // His Continue tap, sent while the popup ends the team-wide Access session: from here a new Access login
       // (which will ask for the code) earns the sub-session.
       const out = accessLogout(secure);
+      noteSignInStart(req, identity.email);
       log(`access: ${identity.email} (${identity.principal}) started a fresh sign-in`);
       res.writeHead(204, { 'Set-Cookie': [...out.cookies, signedCookie('baton_otp', 'otp', identity.email, OTP_WINDOW_S, secure)], 'Cache-Control': 'no-store' });
       return res.end();

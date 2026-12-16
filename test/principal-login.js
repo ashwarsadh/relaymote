@@ -87,7 +87,7 @@ https.get = function (url, opts, cb) {
     r = await asAjay('/', { headers: { Accept: 'text/html', Cookie: lateMark } });
     check(r.status === 200 && !!cookieOf(r, 'baton_ss'), 'a code entered long after Continue (mark issued 2 days ago) still lets him in', r.status);
     const deadMark = (() => { const e = Date.now() - 1000; return `baton_otp=${e}.${sig('otp', e)}`; })();
-    r = await asAjay('/', { headers: { Accept: 'text/html', Cookie: deadMark } });
+    r = await asAjay('/', { headers: { Accept: 'text/html', Cookie: deadMark, 'User-Agent': 'another-browser/1' } });
     check(r.status === 401 && /Sign in again/.test(r.text), 'an expired mark is not accepted (the Sanjay guard holds)', r.status);
     // 27-Oct 23:05 IST: "I do not want any login to expire in short amount". A sub-session issued today for 12 h
     // (0.2.145-0.2.147) is topped up to 90 days on its next request, with no new sign-in.
@@ -98,8 +98,17 @@ https.get = function (url, opts, cb) {
       "a live 12 h sub-session from today is renewed to 90 days without signing in again", { status: r.status, c: r.headers['set-cookie'] });
     r = await asAjay('/api/sessions?limit=300', { headers: { Cookie: ss } });
     check(r.status === 200 && !r.headers['set-cookie'], 'a fresh 90-day sub-session is not re-issued on every request', r.headers['set-cookie']);
+    // 16-Dec (Sagar): a browser that lost the baton_otp cookie still gets in once from the same address and browser it tapped
+    // Continue in (the server's own note), a different browser does not, and a stale copy listed before the live one is fine.
+    r = await asAjay('/reauth/start', { method: 'POST', headers: { 'User-Agent': 'sagar-chrome/1' } });
+    r = await asAjay('/', { headers: { Accept: 'text/html', 'User-Agent': 'sagar-chrome/1' } });
+    check(r.status === 200 && !!cookieOf(r, 'baton_ss'), 'a browser that lost the baton_otp cookie still gets in (same address and browser as Continue)', r.status);
+    r = await asAjay('/', { headers: { Accept: 'text/html', 'User-Agent': 'someone-elses-chrome/9' } });
+    check(r.status === 401, 'a different browser, with no mark of its own, is still refused', r.status);
+    r = await asAjay('/', { headers: { Accept: 'text/html', Cookie: deadMark + '; ' + otp, 'User-Agent': 'third-browser/1' } });
+    check(r.status === 200, 'a stale baton_otp listed before the live one does not hide it', r.status);
     const forged = ss.replace(/\.[0-9a-f]{64}$/, '.' + '0'.repeat(64));
-    r = await asAjay('/api/sessions?limit=300', { headers: { Cookie: forged } });
+    r = await asAjay('/api/sessions?limit=300', { headers: { Cookie: forged, 'User-Agent': 'another-browser/1' } });
     check(r.status === 401, 'a forged sub-session cookie is refused', r.status);
     r = await asAshwar('/api/sessions?limit=300');
     check(r.status === 200, "Ashwar's own Access login needs no sub-session (unchanged)", r.status);

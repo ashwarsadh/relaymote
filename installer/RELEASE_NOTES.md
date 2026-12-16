@@ -1,4 +1,4 @@
-## 0.2.224
+## 0.2.224 (shipped in 0.2.225)
 
 - Sharing more files into Relaymote while an earlier share is still uploading now adds to the files already waiting in the message instead of replacing them. Example: three or four big PDFs shared from WhatsApp, then more from CamScanner a minute later: all of them end up attached.
 

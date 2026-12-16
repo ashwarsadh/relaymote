@@ -1,3 +1,7 @@
+## 0.2.224
+
+- Sharing more files into Relaymote while an earlier share is still uploading now adds to the files already waiting in the message instead of replacing them. Example: three or four big PDFs shared from WhatsApp, then more from CamScanner a minute later: all of them end up attached.
+
 ## 0.2.223
 
 - When the PC's Remote Desktop window has been closed, Windows stops delivering clicks to the session and Relaymote could not switch Claude's link on ("nobody is signed in to the PC's screen"). Relaymote now reattaches its own session to the PC itself (nothing is logged off or restarted; connecting with Remote Desktop later takes the session back), at most 3 times an hour. The phone message was reworded to say so.

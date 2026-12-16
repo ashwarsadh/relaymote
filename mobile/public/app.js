@@ -1946,8 +1946,8 @@ function shareTarget(list) {
   const f = pickFirstScreen(null, live, { board: false, home: principalHome() });
   return f && f.kind === 'chat' ? { id: f.id, why: f.why } : null;
 }
-async function receiveShare(id, list) {
-  history.replaceState(history.state, '', location.pathname + location.hash);
+async function receiveShare(id, list, { extra = false } = {}) {
+  if (!extra) history.replaceState(history.state, '', location.pathname + location.hash);
   if (id === 'missed' || id === 'failed') {
     return toast(id === 'missed' ? 'The share arrived before Relaymote was ready on this phone — please share it again' : 'Could not read that share — please share it again', true);
   }
@@ -1963,7 +1963,7 @@ async function receiveShare(id, list) {
   if (!t) { toast('Open a session first, then share again', true); return; }
   await openChat(t.id);
   const words = [meta.title, meta.text, meta.url].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join('\n');
-  if (words) { $('input').value = ($('input').value ? $('input').value + '\n' : '') + words; autosize(); saveDraft(state.open, $('input').value); }
+  if (words && !$('input').value.includes(words)) { $('input').value = ($('input').value ? $('input').value + '\n' : '') + words; autosize(); saveDraft(state.open, $('input').value); }
   const row = (state.sessions || []).find(s => s.id === t.id);
   toast((files.length ? files.length + ' file' + (files.length > 1 ? 's' : '') : 'Text') + ' attached to “' + ((row && row.title) || 'this session')
     + '” — check it, then tap send');
@@ -1994,6 +1994,20 @@ async function leftoverShare() {
     c.delete('/__share/' + m.id + '/meta').catch(() => {});
   }
   return fresh[0].id;
+}
+/** 16-Dec (Ashwar: shared 3-4 PDFs from WhatsApp, then more from CamScanner: "the previous documents got removed instead of
+ *  appending"): each share reloads the app, which aborts the uploads of the one before it (a 40 MB PDF takes a while). Its
+ *  files stay in the cache until EVERY upload has reached the PC, but only the newest share was ever taken again, so the
+ *  earlier files vanished from the composer. Every kept share under a day old is now taken, oldest first, so the composer
+ *  holds all of them. A file already attached or uploading (same name + size) is never added twice. */
+async function pendingShareIds() {
+  let c; try { c = await caches.open('relaymote-share-v1'); } catch { return []; }
+  const metas = [];
+  for (const k of await c.keys()) {
+    if (!/\/__share\/[^/]+\/meta$/.test(new URL(k.url).pathname)) continue;
+    try { metas.push(await (await c.match(k)).json()); } catch {}
+  }
+  return metas.filter(m => m && m.id && Date.now() - (m.at || 0) < 24 * 3600e3).sort((a, b) => (a.at || 0) - (b.at || 0)).map(m => m.id);
 }
 function currentPlace() {
   if (visibleSheetId() === 'view-board') return { kind: 'board' };
@@ -4742,7 +4756,13 @@ const tmark = (k) => { try { window.__relaymoteT[k] = Math.round(performance.now
     if (want) history.replaceState(history.state, '', location.pathname + location.hash);
     const userMoved = navTouched !== bootTouched || !!visibleSheetId() || !!state.open;
     const shareId = SHARE_ID || (!userMoved && !want ? await leftoverShare().catch(() => '') : '');
-    if (shareId) receiveShare(shareId, state.rawSessions || state.sessions || []).catch(e => toast('Could not attach the share: ' + e.message, true));
+    if (shareId) {
+      const list0 = state.rawSessions || state.sessions || [];
+      const older = (shareId === 'missed' || shareId === 'failed') ? [] : (await pendingShareIds().catch(() => [])).filter(i => i !== shareId);
+      const fail = e => toast('Could not attach the share: ' + e.message, true);
+      older.forEach(i => receiveShare(i, list0, { extra: true }).catch(fail));   // earlier shares first, so the strip keeps their order
+      receiveShare(shareId, list0).catch(fail);
+    }
     else if (userMoved) { /* their navigation stands */ }
     else if (want) openChat(want);
     else firstScreen(bootTouched).then(r => { window.__relaymoteFirstScreen = r; });

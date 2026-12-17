@@ -98,10 +98,10 @@ if (!bin) { console.log('skip: no Edge/Chrome on this machine'); process.exit(H.
     // 4. A failed upload retries by itself when the network is back (he had to tap it).
     netUp = false;
     await ev(`(() => { window.__up = uploadOne(new File(['hello'], 'wake.png', { type: 'image/png' }), null); })()`);
-    check(await until(() => ev(`state.uploads.length === 1 && state.uploads[0].failed === true`), 15000), 'with the network cut an upload ends as "failed"');
+    check(await until(() => ev(`state.uploads.length === 1 && state.uploads[0].waiting === true`), 15000), 'with the network cut an upload waits for the PC (it no longer gives up after 4 s)');
     netUp = true;
     await ev(`window.dispatchEvent(new Event('online'))`);
-    check(await until(() => uploads.includes('wake.png'), 8000), 'back online: the failed upload goes again by itself', uploads);
+    check(await until(() => uploads.includes('wake.png'), 8000), 'back online: the waiting upload goes again at once, by itself', uploads);
     check(await until(() => ev(`state.uploads.length === 0 && state.attachments.some(a => a.name === 'wake.png')`), 5000), 'and is attached, with no tap');
 
     // 5. The 20-second check exists while anything waits.

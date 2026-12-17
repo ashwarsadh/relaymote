@@ -3239,7 +3239,7 @@ function uploadOne(f, rec) {
     if (!final && Date.now() - rec.t0 < UPLOAD_RETRY_MS) {
       rec.waiting = true; rec.loaded = 0; renderAttachments();
       const wait = Math.min(30000, 1500 * 2 ** Math.min(rec.attempt - 1, 5)) * (0.8 + Math.random() * 0.4);
-      setTimeout(() => { if (!rec.cleared && state.uploads.includes(rec)) uploadOne(f, rec); }, wait);
+      rec.retryTimer = setTimeout(() => { rec.retryTimer = null; if (!rec.cleared && state.uploads.includes(rec)) uploadOne(f, rec); }, wait);
       return;
     }
     rec.waiting = false; rec.failed = true; rec.loaded = 0; renderAttachments();
@@ -3510,6 +3510,8 @@ function obRetryNow(cmid) {
 function obWake() {
   for (const it of obItems) if (it.state === 'waiting') it.next = 0;
   for (const u of (state.uploads || [])) if (u.failed && !u.cleared && u.file) { u.attempt = 0; uploadOne(u.file, u); }
+  // an upload waiting out its pause (the PC was away) goes now: the network or the app is back
+  for (const u of (state.uploads || [])) if (u.waiting && u.retryTimer && !u.cleared && u.file) { clearTimeout(u.retryTimer); u.retryTimer = null; uploadOne(u.file, u); }
   obFlush();
 }
 for (const [t, ev] of [[window, 'online'], [window, 'focus'], [window, 'pageshow'], [document, 'visibilitychange']]) {

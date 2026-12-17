@@ -157,6 +157,7 @@ $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 20000
 $timer.add_Tick({
   $h = Health
+  if ($h) { $script:lastOk = Get-Date }
   if (-not $h -and (StoppedByUser)) { $status.Text = 'Relaymote is stopped (Restart Relaymote to start it)'; $icon.Text = 'Relaymote - stopped'; $fix.Visible = $false; return }
   if (-not $h -and -not (Wanted)) { $status.Text = 'Relaymote is asleep - it starts when Claude Desktop opens'; $icon.Text = 'Relaymote - waiting for Claude Desktop'; $fix.Visible = $false; return }
   if (-not $h) { $status.Text = 'Relaymote stopped - restarting'; $icon.Text = 'Relaymote - restarting'; $fix.Visible = $false; StartDaemon; return }

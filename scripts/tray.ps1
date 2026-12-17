@@ -29,6 +29,9 @@ function Settings {
     $j = Get-Content (Join-Path $Data 'settings.json') -Raw | ConvertFrom-Json
     if ($j.port) { $s.port = [int]$j.port }
     if ($j.appPort) { $s.appPort = [int]$j.appPort }
+    # 17-Dec: watchdogGraceSec was read from this table but never put in it, so the setting never took effect
+    if ($j.watchdogGraceSec -ne $null) { $s.watchdogGraceSec = [double]$j.watchdogGraceSec }
+    if ($j.watchdogMaxDownSec -ne $null) { $s.watchdogMaxDownSec = [double]$j.watchdogMaxDownSec }
   } catch {}
   return $s
 }
@@ -52,10 +55,10 @@ function Health {
 }
 # 17-Dec: "blocked, not dead" was judged per stall. On a PC out of RAM the daemon stalled, recovered for a moment, stalled again, and
 # every probe failed for 20+ minutes (Ashwar: baton.scarvesmanufacturers.org not loading) while the grace kept restarting. The grace
-# now also ends when the daemon has not answered ONE probe for watchdogMaxDownSec (default 180 s = 3 min).
+# now also ends when the daemon has not answered ONE probe for watchdogMaxDownSec (default 120 s).
 $script:lastOk = Get-Date
 function Healthy { $ok = [bool](Health); if ($ok) { $script:lastOk = Get-Date }; return $ok }
-function MaxDownSec { $g = 180; try { $v = (Settings).watchdogMaxDownSec; if ($v -ne $null) { $g = [double]$v } } catch {}; return $g }
+function MaxDownSec { $g = 120; try { $v = (Settings).watchdogMaxDownSec; if ($v -ne $null) { $g = [double]$v } } catch {}; return $g }
 # followClaude (Settings): Relaymote runs only while Claude Desktop does. The tray starts it when claude.exe
 # appears; the daemon stops itself after Desktop exits (and after its account sync).
 function FollowClaude { try { return ((Get-Content (Join-Path $Data 'settings.json') -Raw | ConvertFrom-Json).followClaude -eq $true) } catch { return $false } }

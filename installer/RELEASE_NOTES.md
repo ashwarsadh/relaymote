@@ -1,6 +1,6 @@
-## 0.2.236 (includes 0.2.228-0.2.235; 0.2.235 built but GitHub refused its upload)
+## 0.2.237 (includes 0.2.228-0.2.236)
 
-- The watchdog no longer waits forever on a daemon that is "blocked, not dead": a daemon that has answered no health probe for 3 minutes (setting watchdogMaxDownSec) is ended and started again, even if each stall was short. On 17-Dec an out-of-RAM PC left it failing probes for 20+ minutes (baton.scarvesmanufacturers.org would not load).
+- The watchdog no longer waits forever on a daemon that is "blocked, not dead": a daemon that has answered no health probe for 2 minutes (setting watchdogMaxDownSec) is ended and started again, even if each stall was short. On 17-Dec an out-of-RAM PC left it failing probes for 20+ minutes (baton.scarvesmanufacturers.org would not load).
 
 - A bare Cloudflare "Bad gateway 502" page can no longer reach the person while the PC is busy: the app opens its saved copy (with its own Reconnecting banner), or a Reconnecting page that retries by itself and opens Relaymote the moment the PC answers (test/sw-gateway.js).
 

@@ -1,4 +1,4 @@
-## 0.2.235 (includes 0.2.228-0.2.234)
+## 0.2.236 (includes 0.2.228-0.2.235; 0.2.235 built but GitHub refused its upload)
 
 - The watchdog no longer waits forever on a daemon that is "blocked, not dead": a daemon that has answered no health probe for 3 minutes (setting watchdogMaxDownSec) is ended and started again, even if each stall was short. On 17-Dec an out-of-RAM PC left it failing probes for 20+ minutes (baton.scarvesmanufacturers.org would not load).
 

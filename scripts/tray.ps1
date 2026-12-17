@@ -50,7 +50,12 @@ function Health {
   } catch {}
   return $null
 }
-function Healthy { return [bool](Health) }
+# 17-Dec: "blocked, not dead" was judged per stall. On a PC out of RAM the daemon stalled, recovered for a moment, stalled again, and
+# every probe failed for 20+ minutes (Ashwar: baton.scarvesmanufacturers.org not loading) while the grace kept restarting. The grace
+# now also ends when the daemon has not answered ONE probe for watchdogMaxDownSec (default 300 s = 5 min).
+$script:lastOk = Get-Date
+function Healthy { $ok = [bool](Health); if ($ok) { $script:lastOk = Get-Date }; return $ok }
+function MaxDownSec { $g = 300; try { $v = (Settings).watchdogMaxDownSec; if ($v -ne $null) { $g = [double]$v } } catch {}; return $g }
 # followClaude (Settings): Relaymote runs only while Claude Desktop does. The tray starts it when claude.exe
 # appears; the daemon stops itself after Desktop exits (and after its account sync).
 function FollowClaude { try { return ((Get-Content (Join-Path $Data 'settings.json') -Raw | ConvertFrom-Json).followClaude -eq $true) } catch { return $false } }
@@ -91,11 +96,11 @@ function StartDaemon {
   if ($held) {
     $script:frozen++
     if ($script:frozen -lt 2) { return }
-    if (StalledAlive $held.ProcessId (GraceMs)) {
+    if ((StalledAlive $held.ProcessId (GraceMs)) -and (((Get-Date) - $script:lastOk).TotalSeconds -lt (MaxDownSec))) {
       if (-not $script:graceLogged) { Log ("no answer to two health probes from pid " + $held.ProcessId + ", but its loop-watch worker says it is blocked, not dead: waiting up to " + ((GraceMs) / 1000) + " s"); $script:graceLogged = $true }
       return
     }
-    Log ("no answer to two health probes (10 s each) from pid " + $held.ProcessId + ": ending it and starting again")
+    Log ("no answer to two health probes (10 s each) from pid " + $held.ProcessId + " (no answer for " + [int]((Get-Date) - $script:lastOk).TotalSeconds + " s): ending it and starting again")
     Stop-Process -Id $held.ProcessId -Force -ErrorAction SilentlyContinue
     $script:frozen = 0
     Start-Sleep -Seconds 2

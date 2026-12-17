@@ -46,21 +46,32 @@ self.addEventListener('fetch', (event) => {
   if (!nav && !SHELL_FILES.test(url.pathname)) return;
   event.respondWith((async () => {
     const key = nav ? '/' : url.pathname;
+    // 17-Dec (C10: a bare Cloudflare "Bad gateway 502" page in the desktop app while the PC was frozen): a gateway error
+    // on a page load is the PC being away, the same as no network. It is answered with the saved app (which shows its own
+    // "Reconnecting" banner) or, with none saved, a page that retries by itself and reloads the moment the PC answers.
+    const away = (r) => nav && [502, 503, 504, 520, 521, 522, 523, 524, 530].includes(r.status);
+    const wait = () => new Response(
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relaymote</title>' +
+      '<body style="font:16px system-ui;background:#12110f;color:#e8e6e3;padding:28px">' +
+      '<b>Reconnecting to your PC…</b>' +
+      '<p id="m" style="color:#9b9691">The PC is busy or restarting, usually for a minute or two. This page tries again by itself and opens Relaymote the moment the PC answers. Messages you already typed are kept.</p>' +
+      '<button onclick="location.reload()" style="font:inherit;padding:10px 16px">Try now</button>' +
+      '<script>var n=0,d=[3,5,8,13,20,30];function t(){fetch("/manifest.webmanifest",{cache:"no-store"}).then(function(r){if(r.ok)location.reload();else q();}).catch(q);}' +
+      'function q(){setTimeout(t,d[Math.min(n++,d.length-1)]*1000);}q();addEventListener("online",function(){location.reload();});</script>',
+      { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     try {
       const r = await fetch(req);
+      if (away(r)) {
+        const hit = await caches.open(SHELL).then(c => c.match(key)).catch(() => null);
+        return hit || wait();
+      }
       if (r.ok && (!nav || url.pathname === '/')) { const c = await caches.open(SHELL); c.put(key, r.clone()).catch(() => {}); }
       return r;
     } catch (e) {
       const hit = await caches.open(SHELL).then(c => c.match(key)).catch(() => null);
       if (hit) return hit;
       if (!nav) throw e;
-      return new Response(
-        '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Relaymote</title>' +
-        '<body style="font:16px system-ui;background:#12110f;color:#e8e6e3;padding:28px">' +
-        '<b>Your PC can\'t be reached</b>' +
-        '<p style="color:#9b9691">Your phone may be offline, or the PC is off or asleep. Messages you already typed are kept on this phone. Try again in a moment.</p>' +
-        '<button onclick="location.reload()" style="font:inherit;padding:10px 16px">Try again</button>',
-        { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      return wait();
     }
   })());
 });

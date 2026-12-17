@@ -354,6 +354,7 @@ async function accountsCmd() {
       return openBrowser(appUrl());
     case 'pair': return pairCmd();
     case 'status': case 'doctor': return doctor();
+    case 'health': { const h = await require('../lib/health-line').run(Number(process.env.RELAYMOTE_PORT) || (require('../lib/config').get().port || 8798)); console.log(h.text); process.exitCode = h.level; return; }
     case 'setup': return setup();
     case 'tray': return tray();
     case 'autostart': return autostart(args[1]);

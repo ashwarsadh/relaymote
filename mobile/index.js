@@ -337,7 +337,7 @@ const MIME = {
 
 let assetVer = { at: 0, hash: '', key: '', since: 0 };
 function assetVersion() {
-  if (Date.now() - assetVer.at < 2000) return assetVer.hash;
+  if (Date.now() - assetVer.at < 15000) return assetVer.hash;
   let key = '';
   let files = [];
   try {

@@ -3202,7 +3202,7 @@ function renderAttachments() {
     el.className = 'att uploading' + (u.failed ? ' failed' : '');
     const pct = u.total ? Math.round((u.loaded / u.total) * 100) : 0;
     el.innerHTML = (u.failed ? '' : '<span class="upspin"></span> ') + esc(u.name) +
-      ' <b>' + (u.failed ? 'failed — tap to retry' : pct + '%') + '</b>' +
+      ' <b>' + (u.failed ? 'failed — tap to retry' : u.waiting ? 'waiting for the PC, retrying…' : pct + '%') + '</b>' +
       (u.failed ? ' <button aria-label="Remove">×</button>' : '');
     if (u.failed) {
       el.onclick = (e) => { if (e.target.tagName === 'BUTTON') return; uploadOne(u.file, u); };
@@ -3220,8 +3220,13 @@ function renderAttachments() {
   });
 }
 
+const UPLOAD_RETRY_MS = 10 * 60000;
 function uploadOne(f, rec) {
   if (!rec) { rec = { name: f.name, file: f, loaded: 0, total: f.size || 0, failed: false, attempt: 0 }; state.uploads.push(rec); }
+  // 17-Dec (Ajay, C10: a screenshot upload failed while the PC was restarting): three tries in four seconds gave up before the PC
+  // was back. A refusal that cannot change (too large, not allowed) stops at once; anything else keeps retrying with a growing
+  // pause for 10 minutes, shown as "waiting for the PC", and a tap on a failed one starts a fresh 10 minutes.
+  if (rec.failed || !rec.t0) { rec.t0 = Date.now(); rec.attempt = 0; }
   rec.failed = false; rec.attempt = (rec.attempt || 0) + 1;
   renderAttachments();
   const done = () => {
@@ -3229,27 +3234,33 @@ function uploadOne(f, rec) {
     if (i >= 0) state.uploads.splice(i, 1);
     renderAttachments();
   };
-  const fail = () => {
-    if (rec.attempt < 3) { setTimeout(() => uploadOne(f, rec), 1200 * rec.attempt); return; }
-    rec.failed = true; rec.loaded = 0; renderAttachments();
+  const fail = (status) => {
+    const final = status >= 400 && status < 500 && status !== 408 && status !== 429;
+    if (!final && Date.now() - rec.t0 < UPLOAD_RETRY_MS) {
+      rec.waiting = true; rec.loaded = 0; renderAttachments();
+      const wait = Math.min(30000, 1500 * 2 ** Math.min(rec.attempt - 1, 5)) * (0.8 + Math.random() * 0.4);
+      setTimeout(() => { if (!rec.cleared && state.uploads.includes(rec)) uploadOne(f, rec); }, wait);
+      return;
+    }
+    rec.waiting = false; rec.failed = true; rec.loaded = 0; renderAttachments();
     toast('Upload failed: ' + f.name + ' — tap it to retry', true);
   };
   return new Promise((resolveOuter) => {
     if (!rec.resolve) rec.resolve = resolveOuter; else resolveOuter(undefined);
-    const resolve = (v) => { if (v === false && rec.attempt < 3 && !rec.failed) return; rec.resolve(v); };
+    const resolve = (v) => { if (v === false && !rec.failed) return; rec.resolve(v); };
     const x = new XMLHttpRequest();
     // g1630: no cap on the whole transfer (a 60 s one cut off long recordings on a phone link); it is
     // abandoned only when it STALLS — no bytes moving for 90 s.
     x.timeout = 0;
     let lastMove = Date.now();
-    const stall = setInterval(() => { if (Date.now() - lastMove > 90000) { clearInterval(stall); x.abort(); fail(); resolve(false); } }, 5000);
+    const stall = setInterval(() => { if (Date.now() - lastMove > 90000) { clearInterval(stall); x.abort(); fail(0); resolve(false); } }, 5000);
     x.addEventListener('loadend', () => clearInterval(stall));
     x.open('POST', '/api/upload');
     x.setRequestHeader('X-Filename', f.name);
     x.setRequestHeader('Content-Type', 'application/octet-stream');
     x.withCredentials = true;
     x.upload.onprogress = (e) => {
-      rec.loaded = e.loaded; rec.total = e.total || rec.total; lastMove = Date.now();
+      rec.loaded = e.loaded; rec.total = e.total || rec.total; lastMove = Date.now(); rec.waiting = false;
       renderAttachments();
     };
     x.onload = () => {
@@ -3257,12 +3268,13 @@ function uploadOne(f, rec) {
       try { d = JSON.parse(x.responseText); } catch {}
       if (x.status >= 200 && x.status < 300 && d && d.path) {
         if (!rec.cleared && !state.attachments.some(a => sameFile(a, f))) state.attachments.push({ name: f.name, path: d.path, size: f.size });   // "Clear all" while it was in flight
+        rec.waiting = false;
         done();
         resolve(true);
-      } else { fail(); resolve(false); }
+      } else { fail(x.status); resolve(false); }
     };
-    x.onerror = () => { fail(); resolve(false); };
-    x.ontimeout = () => { fail(); resolve(false); };
+    x.onerror = () => { fail(0); resolve(false); };
+    x.ontimeout = () => { fail(0); resolve(false); };
     x.send(f);
   });
 }

@@ -1,3 +1,9 @@
+## 0.2.228
+
+- Uploads survive a PC outage: a screenshot or file that cannot reach the PC keeps retrying for 10 minutes (growing pause, shown as "waiting for the PC, retrying") and finishes by itself when the PC is back; a refusal that cannot change (too large, not allowed) still stops at once. Proven by killing the PC mid-upload and by dropping the network (test/upload-outage.js).
+- The PC freezes less: the log writer was the single largest cause of freezes (it wrote to disk on every line, waiting on a busy disk); it now writes in the background. The cleanup log no longer re-reads its whole file on every line, and the app version stamp is checked every 15 s, not every 2 s.
+- New: `relaymote health` prints one line, "relay healthy" or "DEGRADED" or "DOWN", with the last 24 hours of freezes and watchdog restarts (exit code 0/1/2).
+
 ## 0.2.227
 
 - Staff sign-in no longer loops back to the email screen after a correct code. If the browser loses the "fresh sign-in" cookie, the PC now also remembers the Continue tap for 10 minutes for the same address and browser, and a stale duplicate cookie no longer hides the live one. A return without either is logged with the reason.

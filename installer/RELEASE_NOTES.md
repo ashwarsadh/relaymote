@@ -1,4 +1,4 @@
-## 0.2.228
+## 0.2.229 (includes 0.2.228, which did not build)
 
 - Uploads survive a PC outage: a screenshot or file that cannot reach the PC keeps retrying for 10 minutes (growing pause, shown as "waiting for the PC, retrying") and finishes by itself when the PC is back; a refusal that cannot change (too large, not allowed) still stops at once. Proven by killing the PC mid-upload and by dropping the network (test/upload-outage.js).
 - The PC freezes less: the log writer was the single largest cause of freezes (it wrote to disk on every line, waiting on a busy disk); it now writes in the background. The cleanup log no longer re-reads its whole file on every line, and the app version stamp is checked every 15 s, not every 2 s.

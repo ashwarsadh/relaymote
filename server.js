@@ -602,6 +602,8 @@ const server = http.createServer(async (req, res) => {
       } finally { try { if (conn) conn.close(); } catch {} }
     }
 
+    // 17-Dec: a one-word liveness check for gateways and people ("is the relay up"): no auth, no work, same answer as the app port.
+    if (req.method === 'GET' && u.pathname === '/ping') return json(res, 200, { ok: true, app: 'relaymote', port: PORT, pid: process.pid, uptimeSec: Math.round(process.uptime()) });
     if (req.method === 'GET' && u.pathname === '/api/health') {
       return json(res, 200, {
         ok: true, app: 'relaymote', port: PORT, pid: process.pid,

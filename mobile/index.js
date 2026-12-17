@@ -1238,6 +1238,8 @@ async function handle(req, res) {
   // Android's share sheet POSTs to /share-target; the service worker keeps the files and never lets it reach
   // here. Only a phone whose worker is not running yet gets this far (and its cookie may not come along on a
   // POST from another app): send it home, reading nothing, and the app asks for the share again.
+  // Liveness only (17-Dec): answers before any login or lookup, so a gateway or a person can tell "the PC is up" from "the PC is busy".
+  if (p === '/ping' && req.method === 'GET') return json(res, 200, { ok: true, app: 'relaymote', pid: process.pid, uptimeSec: Math.round(process.uptime()) });
   if (p === '/share-target') { res.writeHead(303, { Location: '/?share=missed', 'Cache-Control': 'no-store' }); return res.end(); }
 
   const open = p === '/sw.js' || p === '/manifest.webmanifest' ||

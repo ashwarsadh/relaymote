@@ -1,3 +1,7 @@
+## 0.2.240
+
+Staff logins (Ajay's accounts@, Sagar, the designer) can now turn on notifications. Their bell was refused by the PC, so every "finished" or "needs your input" alert for their sessions was dropped. A staff browser's subscription is filed under that person, never as Ashwar's phone, and their Test notification reaches only their own devices (test/principal-login.js).
+
 ## 0.2.239
 
 Claude Desktop restarted in a disconnected session no longer leaves the relay down: a Windows focus-block on the debugger switch-on is retried with backoff for as long as it takes (it used to stop after 3 tries and stay down ~7 h), reattaches the session, and alerts off-PC after 10 minutes.

@@ -186,6 +186,19 @@ https.get = function (url, opts, cb) {
       check(r.status === 200 && (r.json.sessions || []).length === 2, 'after a Relaymote restart and 24 h idle, his sub-session still lets him in (his 2 sessions)', r.status);
       r = await d2.req('/', { token: null, headers: { 'Cf-Access-Jwt-Assertion': jwt(AJAY), Cookie: dayOld, Accept: 'text/html' } });
       check(r.status === 200 && !/Sign in again/.test(r.text), 'and the page opens the app, not Sign in again', r.status);
+      // 19-Dec (Ajay, C10): "if some work done then i should get notification of it" - his bell got a 403 here, so
+      // every alert routed to him was DROPPED "no phone subscribed". His subscription is filed under HIM even when the
+      // page sends no principal (or Ashwar's default), and his test push reaches only his phones.
+      const ajaySub = { endpoint: 'https://push.invalid/ajay-c10', keys: { p256dh: crypto.createECDH('prime256v1').generateKeys('base64url'), auth: crypto.randomBytes(16).toString('base64url') } };
+      r = await d2.req('/api/push/subscribe', { method: 'POST', token: null, body: Object.assign({}, ajaySub, { as: '' }),
+        headers: { 'Cf-Access-Jwt-Assertion': jwt(AJAY), Cookie: dayOld } });
+      check(r.status === 200 && r.json.ok === true, 'his signed-in browser can turn on notifications (not a 403)', { status: r.status, body: r.json });
+      const stored = (JSON.parse(fs.readFileSync(path.join(w.home, 'mobile', 'push.json'), 'utf8')).subs || []).find(s => s.endpoint === ajaySub.endpoint);
+      check(stored && stored.as === 'ajay', 'and it is filed under ajay, not as Ashwar\'s phone', stored && stored.as);
+      r = await d2.req('/api/push/state', { method: 'POST', token: null, body: { ok: true, reason: 'test' }, headers: { 'Cf-Access-Jwt-Assertion': jwt(AJAY), Cookie: dayOld } });
+      check(r.status === 200, 'his app can report its push state', r.status);
+      check(/push\/test[\s\S]{0,400}only: \(sub\) => subPrincipal\(sub, defKey\) === mine/.test(H.src('mobile/index.js')),
+        'his test notification is limited to his own phones');
     } finally { await d2.stop(); }
   } finally {
     try { await d.stop(); } catch {}

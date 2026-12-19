@@ -1358,7 +1358,10 @@ async function handle(req, res) {
       p === '/api/send' || p === '/api/model' || p === '/api/effort' ||
       p === '/api/answer' || p === '/api/permission/answer' ||
       p === '/api/queued/cancel' || p === '/api/queued/send-now' ||
-      (identity.principal && (p === '/api/board/act' || p === '/api/board/act-batch' || p === '/api/upload' || p === '/api/attach')));
+      (identity.principal && (p === '/api/board/act' || p === '/api/board/act-batch' || p === '/api/upload' || p === '/api/attach' ||
+                              // 19-Dec (Ajay, C10): "if some work done then i should get notification" - 61 of his alerts were
+                              // DROPPED "no phone subscribed": this list refused his bell with a 403, so he could never subscribe.
+                              p === '/api/push/subscribe' || p === '/api/push/test' || p === '/api/push/state')));
     if (!READ_OK && !WRITE_OK) {
       return json(res, 403, { ok: false, error: 'NOT_AVAILABLE',
         message: 'This account is scoped to specific sessions and cannot use that.' });
@@ -2496,19 +2499,25 @@ async function handle(req, res) {
     if (p === '/api/push/subscribe') {
       const n = push.subscribe(body, (() => {
         // undefined = the service worker's re-subscribe (no idea whose phone): keep what the endpoint had.
+        // A scoped login (Ajay's accounts@) is filed under its own principal, whatever the page sent: a browser
+        // that had not yet learned its principal would otherwise file his phone as Ashwar's.
+        if (identity && identity.principal) return String(identity.principal).toLowerCase();
         const said = body && 'as' in body ? body.as : (req.headers['x-relaymote-as'] || url.searchParams.get('as') || undefined);
         if (said === undefined) return undefined;
         const pr = require('./principals').resolve(board.CONDUCTOR_DIR, said);
         return pr.isDefault ? '' : pr.key;
       })());
       let host = '?'; try { host = new URL(body.endpoint).host; } catch {}
-      const said = body && 'as' in body ? body.as : (req.headers['x-relaymote-as'] || url.searchParams.get('as'));
+      const said = identity && identity.principal ? identity.principal : body && 'as' in body ? body.as : (req.headers['x-relaymote-as'] || url.searchParams.get('as'));
       if (said !== undefined) pushMissed.clear(require('./principals').resolve(board.CONDUCTOR_DIR, said).key);
       log(`push: subscribed ${host} (${n} now)`);
       return json(res, 200, { ok: true, subs: n });
     }
     if (p === '/api/push/test') {
-      const r = await push.send({ title: 'Relaymote', body: 'Test notification' });
+      // A scoped login's test reaches only that person's phones, never Ashwar's.
+      const mine = identity && identity.principal ? String(identity.principal).toLowerCase() : null;
+      const defKey = mine ? require('./principals').resolve(board.CONDUCTOR_DIR, '').key : null;
+      const r = await push.send({ title: 'Relaymote', body: 'Test notification' }, mine ? { only: (sub) => subPrincipal(sub, defKey) === mine } : undefined);
       log(`notify: test -> ${alerts.outcome({ push: { ...r, subscribed: (r.results || []).length } }).text || 'no phone subscribed'}`);
       return json(res, 200, { ok: r.sent > 0, sent: r.sent, subs: push.count() });
     }

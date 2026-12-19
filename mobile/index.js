@@ -616,6 +616,32 @@ async function approvalEvent(s, evt) {
   log('approval: "' + String(s.title || s.id).slice(0, 48) + '" asks "' + ask.slice(0, 90) + '"' + (risk ? ' [risky: ' + risk + ', no one-tap Allow]' : ''));
 }
 
+// 20-Dec (Conductor, Ashwar): a new folder's "Trust this workspace" box sat on the PC and he, on his phone, never knew,
+// so a master silently did not start. The in-app banner only helps with the app open: a pending Desktop box now
+// pushes to the phone with its text (the folder path) and opens the banner, where HIS tap presses the PC's own button.
+// Nothing here presses anything. Re-alerts each 30 min while the same box stays open.
+const blockerSeen = { key: '', at: 0 };
+const BLOCKER_REALERT_MS = 30 * 60 * 1000;
+async function notifyBlocker(snap, now = Date.now()) {
+  const b = snap && snap.blocker;
+  const key = b && b.text ? String(b.text).slice(0, 80) : '';
+  if (!key) { blockerSeen.key = ''; return; }
+  if (blockerSeen.key === key && now - blockerSeen.at < BLOCKER_REALERT_MS) return;
+  blockerSeen.key = key; blockerSeen.at = now;
+  const ncfg = config.get().notifications || {};
+  if (ncfg.enabled === false) return;
+  const trust = /trust/i.test(b.text);
+  const evt = {
+    id: 'blocker', kind: 'blocker',
+    title: trust ? 'Trust this folder? A box on the PC needs you' : 'A box on the PC needs you',
+    body: String(b.text).slice(0, 240) + ' \u00b7 open Relaymote and tap the button yourself',
+    tag: 'blocker', renotify: true, requireInteraction: true, url: '/',
+  };
+  for (const c of clients) if (!isSubuser(c.identity)) sseSend(c, 'alert', evt);
+  log('blocker: Desktop box "' + String(b.text).slice(0, 90) + '" pushed to the phone');
+  logAlert('desktop box', await alerts.deliver(evt, log));
+}
+
 async function notifyAttention(all) {
   const flagged = all.map(s => [s, attentionState(s)]).filter(([, st]) => st);
   const ids = new Set(flagged.map(([s]) => s.id));
@@ -742,6 +768,7 @@ async function poll() {
 
     const _tN = Date.now();
     await notifyAttention(all);
+    try { await notifyBlocker(snap); } catch (e) { log('notify: blocker push failed: ' + e.message); }
     const _dN = Date.now() - _tN;
     if (_dN > 400) log(`poll: notifyAttention took ${_dN}ms`);
     await noticeAccountSwitch();
@@ -2784,4 +2811,4 @@ function start() {
   return { servers: [...bound.values()], token: TOKEN, port: PORT, tailscale: ts ? ts.address : null };
 }
 
-module.exports = Object.assign(start, { start, TOKEN, PORT, tailscaleAddrs, wantedAddrs, outbox, outboxTick, transcriptTail, TAIL_BYTES, buildReport: clientBuildReport, doSend });
+module.exports = Object.assign(start, { start, TOKEN, PORT, tailscaleAddrs, wantedAddrs, outbox, outboxTick, transcriptTail, TAIL_BYTES, buildReport: clientBuildReport, doSend, notifyBlocker });

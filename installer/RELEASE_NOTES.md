@@ -1,3 +1,7 @@
+## 0.2.241
+
+A Claude Desktop box that needs you (e.g. "Trust this workspace?" for a new folder) is now pushed to your phone with its text and folder path, and re-alerts every 30 min while it stays open. Opening the alert shows the PC box with its own buttons; only your tap presses one. Relaymote never presses Trust or Allow itself (test/blocker-push.js).
+
 ## 0.2.240
 
 Staff logins (Ajay's accounts@, Sagar, the designer) can now turn on notifications. Their bell was refused by the PC, so every "finished" or "needs your input" alert for their sessions was dropped. A staff browser's subscription is filed under that person, never as Ashwar's phone, and their Test notification reaches only their own devices (test/principal-login.js).

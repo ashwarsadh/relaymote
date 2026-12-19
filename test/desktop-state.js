@@ -87,7 +87,9 @@ check(/This phone needs pairing/.test(app) && /pairingPage\(\)/.test(mob), 'no v
   // "didnt auto enable dev mode after i restarted the app myself": every Desktop start gets a quick burst.
   check(/setInterval\(\(\) => \{ desktopWatch\(\)/.test(server) && /if \(pid !== debuggerPid\) newDesktop\(pid\)/.test(server) && /const BURST_MS = \[8000/.test(server),
         'any new Desktop (his restart, a relaunch, a reboot) is seen within 10 s and its link switched on in a burst of quick tries');
-  check(/debuggerNext = early \? 0 : Date\.now\(\) \+ 10 \* 60000/.test(server) && /debuggerTries\+\+/.test(server), 'a miss in the first 3 min is retried in seconds, still at most 3 failed clicks a run');
+  check(/debuggerNext = early \? 0 : Date\.now\(\) \+ \(debuggerTries >= 3 \? 3600e3 : 10 \* 60000\)/.test(server) && /debuggerTries\+\+/.test(server), 'a miss in the first 3 min is retried in seconds, still at most 3 failed clicks a run, then one more hourly');
+  check(/DEBUGGER_SOFT = new Set\(\[7\]\)/.test(server) && /debuggerSoftTries\+\+/.test(server) && /cdp-down/.test(server) && /r\.code === 8 \|\| DEBUGGER_SOFT\.has\(r\.code\)/.test(server),
+        '19-Dec: Windows focus-block (exit 7) is retried with backoff forever, never counted toward the cap, reattaches the session, and alerts off-PC after 10 min');
   // g1662: after a reboot one UI step hung and the switch-on queued behind it; opening the app did nothing.
   check(!/serialise\(debuggerTick\)/.test(server) && /setInterval\(runDebuggerTick, 60000\)/.test(server) && /lastCdpOk = await desktop\.cdpAvailable\(\)/.test(server),
         'the debugger switch-on never waits in the UI queue and reads the link itself');

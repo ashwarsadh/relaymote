@@ -1,3 +1,7 @@
+## 0.2.239
+
+Claude Desktop restarted in a disconnected session no longer leaves the relay down: a Windows focus-block on the debugger switch-on is retried with backoff for as long as it takes (it used to stop after 3 tries and stay down ~7 h), reattaches the session, and alerts off-PC after 10 minutes.
+
 ## 0.2.238 (includes 0.2.228-0.2.237)
 
 - New: GET /ping on the control and app ports answers {"ok":true} with no login and no work, a one-word "is the relay up" check for gateways and people.

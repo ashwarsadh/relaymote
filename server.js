@@ -168,6 +168,11 @@ async function notifyTick() {
 // Desktop run gets at most three of those, so a broken menu is never clicked forever.
 const DEBUGGER_WAITING = new Set([1, 8, 9, 10, 12]);   // 12: you kept using the computer during the countdown
 let debuggerNext = 0, debuggerTries = 0, debuggerPid = null, lastDebuggerWait = null, debuggerBurstUntil = 0;
+// 19-Dec: Desktop restarted at 03:26 in a disconnected session; exit 7 (focus-stealing) x3 hit the 3-try cap and the link
+// stayed down ~7 h. 7 is Windows' session boundary, like 8: retry with backoff forever, never count it toward the cap,
+// reattach the session (tscon) on it too, and alert off-PC once the link has been down 10 min.
+const DEBUGGER_SOFT = new Set([7]);
+let debuggerDownSince = 0, debuggerSoftTries = 0, debuggerAlerted = false;
 // g1638: "didnt auto enable dev mode after i restarted the app myself". It did, but 2 min 06 s later: the
 // 60 s tick found the new Desktop late and a try before its window was ready waited another minute. Now
 // EVERY Desktop start (his restart, Relaymote's relaunch, a reboot) gets a 3-minute burst of quick tries.
@@ -192,14 +197,21 @@ async function debuggerTick() {
   if (process.platform !== 'win32' || config.get().autoEnableDebugger === false) return;
   // Read the link here, not from refreshDesktop's last result: that refresh may itself be the thing that is stuck.
   lastCdpOk = await desktop.cdpAvailable();
-  if (lastCdpOk) return;
+  if (lastCdpOk) { debuggerDownSince = 0; debuggerSoftTries = 0; debuggerAlerted = false; return; }
+  if (!debuggerDownSince) debuggerDownSince = Date.now();
+  if (!debuggerAlerted && Date.now() - debuggerDownSince > 10 * 60000) {
+    debuggerAlerted = true;
+    require('./mobile/alerts').deliver({ kind: 'health', title: 'Relaymote: Claude Desktop link down 10+ min', tag: 'cdp-down', url: '/',
+      body: 'Claude Desktop restarted and its debugger did not come back; every relay call fails until it does. Last try: ' + JSON.stringify((deskState.get && deskState.get().debugger) || null).slice(0, 300) }, (m) => orch.log(m)).catch(() => {});
+  }
   // g1587: Desktop gone -> Relaymote opens it (desktop-state.js); every outcome becomes a named state.
   const pid = await deskState.claudePid();
   if (pid === undefined) return;
   deskState.tick({ running: !!pid, busy: config.get().followClaude === true || follow.state().stopping, log: orch.log });
   if (!pid || Date.now() < debuggerNext) return;
   if (pid !== debuggerPid) newDesktop(pid);
-  if (debuggerTries >= 3) return;
+  // Hard failures (a clicked menu that did nothing) stop at 3 per Desktop run, but are tried again once an hour.
+  if (debuggerTries >= 3) { if (Date.now() < debuggerNext) return; debuggerTries = 2; }
   const early = Date.now() < debuggerBurstUntil;
   const r = await heal.enableDebugger().catch(e => ({ ok: false, code: -3, message: e.message }));
   // Exit 0 can mean only "the port is listening". Ask again, or a busy Desktop would look healthy every minute.
@@ -209,10 +221,16 @@ async function debuggerTick() {
   // 12-Dec: a closed Remote Desktop window leaves the session "disconnected", and Windows delivers no clicks to it.
   // Reattach Relaymote's own session to the PC's console (tscon): nothing is logged off or restarted, and the next
   // Remote Desktop connection takes it back. Off with autoReconnectSession:false.
-  if (r.code === 8 && config.get().autoReconnectSession !== false) {
+  if ((r.code === 8 || DEBUGGER_SOFT.has(r.code)) && config.get().autoReconnectSession !== false) {
     const rc = await require('./lib/session-reconnect').reconnect(orch.log).catch(e => ({ ok: false, message: e.message }));
     deskState.note({ reconnect: { ok: !!rc.ok, message: rc.message, at: Date.now() } });
     if (rc.ok) { debuggerNext = 0; return; }
+  }
+  if (DEBUGGER_SOFT.has(r.code)) {
+    debuggerSoftTries++;
+    debuggerNext = Date.now() + Math.min(5 * 60000, 20000 * debuggerSoftTries);   // 20 s, 40 s ... capped at 5 min, no limit
+    orch.log('debugger auto-enable: blocked by Windows (exit ' + r.code + ', try ' + debuggerSoftTries + ') — retrying in ' + Math.round((debuggerNext - Date.now()) / 1000) + ' s');
+    return;
   }
   if (DEBUGGER_WAITING.has(r.code)) {
     // Just started: its window is still loading, so the burst retries in seconds rather than a minute.
@@ -222,7 +240,7 @@ async function debuggerTick() {
     return;
   }
   // A click that failed still counts (at most 3 per Desktop run); only in the first 3 min is the next try not 10 min away.
-  debuggerTries++; debuggerNext = early ? 0 : Date.now() + 10 * 60000; lastDebuggerWait = null;
+  debuggerTries++; debuggerNext = early ? 0 : Date.now() + (debuggerTries >= 3 ? 3600e3 : 10 * 60000); lastDebuggerWait = null;
   orch.log('debugger auto-enable: failed (' + debuggerTries + '/3, exit ' + r.code + ') — ' + r.message + (r.detail ? ' [' + r.detail + ']' : ''));
 }
 

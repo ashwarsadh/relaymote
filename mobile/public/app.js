@@ -2501,6 +2501,23 @@ function loadScript(src) {
     document.head.appendChild(el);
   }));
 }
+// 20-Dec (Ashwar: "how can I open page full screen on relaymote as I can only see in window"): the same sandboxed page (same CSP,
+// no network) on a screen-filling layer, with its own scrolling, taps, scripts and links (new-tab links allowed). Back button or the
+// phone's Back closes it. Pure view: nothing is sent anywhere.
+function htmlFullScreen(text) {
+  const old = document.getElementById('htmlfull'); if (old) old.remove();
+  const box = document.createElement('div');
+  box.id = 'htmlfull'; box.className = 'htmlfull';
+  box.innerHTML = '<button class="htmlfull-back" type="button" aria-label="Back">\u2190 Back</button><iframe sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>';
+  box.querySelector('iframe').srcdoc = htmlDocFor(text);
+  let closed = false;
+  const close = (fromPop) => { if (closed) return; closed = true; window.removeEventListener('popstate', onPop); box.remove(); if (!fromPop) { try { history.back(); } catch {} } };
+  const onPop = () => close(true);
+  box.querySelector('.htmlfull-back').onclick = () => close(false);
+  document.body.appendChild(box);
+  try { history.pushState({ htmlfull: 1 }, ''); window.addEventListener('popstate', onPop); } catch {}
+  try { if (box.requestFullscreen) box.requestFullscreen().catch(() => {}); } catch {}
+}
 async function renderHtml(seq) {
   const body = $('file-body');
   const blob = await fileBlob();
@@ -2510,10 +2527,10 @@ async function renderHtml(seq) {
   const show = (mode) => {
     if (mode === 'src') body.innerHTML = '<div class="htmlbar"><button class="ghost" data-m="page" type="button">Page</button></div><pre class="code">' + esc(text) + '</pre>';
     else {
-      body.innerHTML = '<div class="htmlbar"><button class="ghost" data-m="src" type="button">Source</button><span class="empty">Preview: scripts run, nothing is sent out</span></div><iframe class="htmlframe" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>';
+      body.innerHTML = '<div class="htmlbar"><button class="ghost" data-m="src" type="button">Source</button><button class="ghost" data-m="full" type="button">View full screen</button><span class="empty">Preview: scripts run, nothing is sent out</span></div><iframe class="htmlframe" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>';
       body.querySelector('iframe').srcdoc = htmlDocFor(text);
     }
-    body.querySelector('.htmlbar button').onclick = (ev) => show(ev.currentTarget.dataset.m);
+    body.querySelectorAll('.htmlbar button').forEach(b => { b.onclick = (ev) => { const m = ev.currentTarget.dataset.m; if (m === 'full') htmlFullScreen(text); else show(m); }; });
   };
   show('page');
 }

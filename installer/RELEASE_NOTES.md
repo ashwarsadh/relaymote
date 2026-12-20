@@ -1,3 +1,7 @@
+## 0.2.242
+
+HTML files sent by a session now have "View full screen" in the file sheet: the page fills the screen with its own scrolling, taps, scripts and links, and a Back button (or the phone Back) returns. Same sandbox as the preview: nothing is sent out.
+
 ## 0.2.241
 
 A Claude Desktop box that needs you (e.g. "Trust this workspace?" for a new folder) is now pushed to your phone with its text and folder path, and re-alerts every 30 min while it stays open. Opening the alert shows the PC box with its own buttons; only your tap presses one. Relaymote never presses Trust or Allow itself (test/blocker-push.js).

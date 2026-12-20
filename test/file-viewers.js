@@ -136,3 +136,15 @@ const JSZip = require(path.join(V, 'jszip', 'jszip.min.js'));
     H.finish(w);
   }
 })().catch(e => { console.error(e); process.exit(1); });
+
+// 20-Dec: HTML "View full screen" — same CSP, back button, nothing sent out.
+{
+  const app = require('fs').readFileSync(require('path').join(__dirname, '..', 'mobile', 'public', 'app.js'), 'utf8');
+  const i = app.indexOf('function htmlFullScreen'), j = app.indexOf('async function renderHtml');
+  const body = app.slice(i, j);
+  const ok = (c, n) => { console.log((c ? 'ok   ' : 'FAIL ') + n); if (!c) process.exitCode = 1; };
+  ok(i > 0 && /htmlDocFor\(text\)/.test(body), 'full screen reuses the CSP wrapper');
+  ok(/htmlfull-back/.test(body) && /popstate/.test(body), 'has a Back button and the phone Back closes it');
+  ok(!/allow-same-origin/.test(body), 'stays an opaque origin');
+  ok(/View full screen/.test(app), 'button present');
+}

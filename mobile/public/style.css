@@ -1361,3 +1361,7 @@ html.selecting .sel-root, html.selecting .sel-root *{-webkit-user-select:text; u
 .sheetgrid table{border-collapse:collapse; font-size:12.5px}
 .sheetgrid td,.sheetgrid th{border:1px solid #444; padding:3px 7px; white-space:nowrap}
 .slidecard{border:1px solid #444; border-radius:8px; padding:8px 12px; margin:8px 0}.slidecard p{margin:4px 0}
+
+.htmlfull{position:fixed; inset:0; z-index:100000; background:#fff; display:flex; flex-direction:column}
+.htmlfull iframe{flex:1; width:100%; border:0; background:#fff}
+.htmlfull-back{align-self:flex-start; margin:8px; padding:10px 14px; border-radius:8px; border:1px solid #444; background:#222; color:#fff; font-size:16px}

@@ -1,3 +1,7 @@
+## 0.2.243
+
+Default models move to Claude 5.6: Opus 5.6 for sessions and levels, Sonnet 5.6 for the easy level. 5.5 and older stay selectable.
+
 ## 0.2.242
 
 HTML files sent by a session now have "View full screen" in the file sheet: the page fills the screen with its own scrolling, taps, scripts and links, and a Back button (or the phone Back) returns. Same sandbox as the preview: nothing is sent out.

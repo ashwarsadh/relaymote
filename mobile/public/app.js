@@ -1234,7 +1234,7 @@ function renderLog(messages, force) {
       const tick = it.state === 'stuck' ? 'not sent — ' + esc(it.error) + b('obx-now', 'Retry') + b('obx-edit', 'Edit') + b('obx-drop', 'Discard')
         : it.state === 'accepted' ? 'on the PC — handing it to Claude…'
         : it.state === 'sending' ? 'sending…'
-        : it.error ? 'waiting to send — ' + esc(it.error) + b('obx-now', 'Send now') + b('obx-edit', 'Edit') + b('obx-drop', 'Discard')
+        : it.error ? 'not sent yet — ' + esc(it.error) + b('obx-now', 'Retry') + b('obx-edit', 'Edit') + b('obx-drop', 'Discard')
         : i > 0 ? 'waiting — goes after the message above' + b('obx-edit', 'Edit') + b('obx-drop', 'Discard')
         : 'sending…';
       html += `<div class="msg user pending ob act${it.state === 'stuck' ? ' failed' : ''}" data-cmid="${esc(it.cmid)}">${body}<span class="tick">${tick}</span></div>`;
@@ -3446,7 +3446,8 @@ let obRunning = false, obRunAt = 0, obTimer = null;
 // ever; obRunning stayed true, and every later flush (back online, app visible, stream open, the retry timer) returned at
 // once. The queue sat dead, with the PC never told, until the app was force-stopped. Every send now has a hard limit; past
 // it the message waits for its retry (the PC knows the cmid, so a late first answer cannot make a double send).
-const OB_HARD_MS = 35000;
+// 22-Dec (Ashwar: a frozen PC must say "not sent" in about 10 s): the text stays in the bubble, the retry reuses the cmid.
+const OB_HARD_MS = 10000;
 function obApi(path, opts) {
   let t;
   const cap = new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error('timed out'), { conn: true, kind: 'timeout' })), OB_HARD_MS); });
@@ -3483,7 +3484,7 @@ async function obPost(it) {
   if (it.pcFail && obInLog(it)) { obResult(it, { ok: true, confirmed: true }); return true; }
   it.state = 'sending'; it.tries++; obSave(); obRepaint(it.sid);
   try {
-    const r = await obApi('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, timeoutMs: 20000,
+    const r = await obApi('/api/send', { method: 'POST', headers: { 'Content-Type': 'application/json' }, timeoutMs: OB_HARD_MS,
       body: JSON.stringify({ id: it.sid, text: it.text, attachments: it.atts || [], cmid: it.cmid }) });
     noteConnOk();
     if (r && r.already) { obResult(it, r.result || { ok: true }); return true; }

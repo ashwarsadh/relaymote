@@ -1,6 +1,7 @@
 // organizer.js — build the project index from a fake data set and run the organizer against a stub
 // setGroup. Never talks to Claude Desktop.
 'use strict';
+process.env.RELAYMOTE_SYNC_WRITES = '1';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

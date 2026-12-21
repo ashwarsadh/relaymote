@@ -64,7 +64,7 @@ check(!has(sendFn, 'saveDraft(id, text)'), 'a send no longer writes the sent tex
 // g1518b -> g1588: a send that fails is never removed. It stays in the outbox, shown with its reason and
 // Send now / Edit / Discard, and is retried by itself (test/phone-outbox.js runs that code).
 check(has(sendFn, 'obAdd(id, text, atts);') && has(sendFn, 'clearDraft(id);'), 'the message moves from the box into the outbox in one step');
-check(has(app, "'waiting to send — ' + esc(it.error)") && has(app, "b('obx-now', 'Send now')") && has(app, "b('obx-edit', 'Edit')"), 'a message that could not be sent shows why, with Send now and Edit');
+check(has(app, "'not sent yet — ' + esc(it.error)") && has(app, "b('obx-now', 'Retry')") && has(app, "b('obx-edit', 'Edit')"), 'a message that could not be sent shows why, with Retry and Edit');
 check(has(app, 'function obEdit(') && has(app, "it.text + '\\n\\n' + cur"), 'Edit puts it back in the box without overwriting what he typed since');
 const onResult = app.slice(app.indexOf("es.addEventListener('sendresult'"), app.indexOf("es.addEventListener('alert'"));
 check(has(onResult, "lost.state = 'stuck'"), 'a send the PC accepted and then failed also stays, as "not sent"');

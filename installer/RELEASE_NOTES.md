@@ -1,3 +1,7 @@
+## 0.2.246
+
+A message or answer the PC has not taken within 10 seconds now shows "not sent yet — Retry" and keeps your text (never sent twice). The last state files written on the main thread are written off it.
+
 ## 0.2.245
 
 Fewer freezes on a busy PC: the board is re-read and the chip state saved off the main thread.

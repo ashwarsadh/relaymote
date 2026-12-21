@@ -1,6 +1,7 @@
 // principal-touch.js — g1875: Sagar's phone lists his Conductor plus the sessions he (or his Conductor) acted
 // on in the last 7 days; Ashwar's list tags them and can show / fold / hide the ones Sagar started.
 'use strict';
+process.env.RELAYMOTE_SYNC_WRITES = '1';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

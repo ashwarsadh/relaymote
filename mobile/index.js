@@ -980,7 +980,7 @@ function cmidSave() {
   const m = cmidStore(), cut = Date.now() - 7 * 864e5;
   for (const [k, v] of m) if (v.at < cut) m.delete(k);
   while (m.size > 500) m.delete(m.keys().next().value);
-  try { fs.writeFileSync(CMIDS_FILE, JSON.stringify(Object.fromEntries(m))); } catch (e) { log('send-cmids save: ' + e.message); }
+  require('../lib/json-cache').writeJsonAsync(CMIDS_FILE, JSON.stringify(Object.fromEntries(m)));
 }
 
 const TRANSIENT_SEND = new Set(['nav-lost', 'blocked', 'no-editor', 'not-found']);

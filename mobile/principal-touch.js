@@ -37,12 +37,7 @@ function load() {
   return ledger;
 }
 function save() {
-  try {
-    fs.mkdirSync(path.dirname(FILE), { recursive: true });
-    const tmp = FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(ledger));
-    fs.renameSync(tmp, FILE);
-  } catch {}
+  require('../lib/json-cache').writeJsonAsync(FILE, JSON.stringify(ledger));
 }
 
 /** Record that principal p acted on session sid at time at (ms). started = p (or his Conductor) began it. */

@@ -1,3 +1,7 @@
+## 0.2.247
+
+Two more causes of freezes on a busy PC removed: the goal register is re-read off the main thread and the inbox ledger only when it changes.
+
 ## 0.2.246
 
 A message or answer the PC has not taken within 10 seconds now shows "not sent yet — Retry" and keeps your text (never sent twice). The last state files written on the main thread are written off it.

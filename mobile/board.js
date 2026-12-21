@@ -110,9 +110,22 @@ function liveGoals() {
   let st;
   try { st = fs.statSync(GOALS_JSONL); } catch { return goalCache.map; }
   if (st.mtimeMs === goalCache.mtime && st.size === goalCache.size) return goalCache.map;
-  const map = new Map();
+  // 22-Dec: this read froze the app 36 s on a paging PC. After the first read the old map is served while the new
+  // register is read off the thread.
+  if (goalCache.mtime && !process.env.RELAYMOTE_BOARD_FRESH) {
+    if (!goalBusy) {
+      goalBusy = true;
+      fs.promises.readFile(GOALS_JSONL, 'utf8').then(t => { parseGoals(t, st); }, () => {}).finally(() => { goalBusy = false; });
+    }
+    return goalCache.map;
+  }
   let text;
   try { text = fs.readFileSync(GOALS_JSONL, 'utf8'); } catch { return goalCache.map; }
+  return parseGoals(text, st);
+}
+let goalBusy = false;
+function parseGoals(text, st) {
+  const map = new Map();
   for (const line of text.split(/\r?\n/)) {
     if (!line.trim()) continue;
     let o; try { o = JSON.parse(line); } catch { continue; }

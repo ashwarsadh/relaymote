@@ -4,6 +4,7 @@
 // and the first screen ("Needs you") lists only his move / check-and-close goals and asks, recent first,
 // with anything older than a week folded below.
 'use strict';
+process.env.RELAYMOTE_BOARD_FRESH = '1';
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

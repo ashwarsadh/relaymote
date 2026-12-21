@@ -1,3 +1,7 @@
+## 0.2.245
+
+Fewer freezes on a busy PC: the board is re-read and the chip state saved off the main thread.
+
 ## 0.2.244
 
 Answering a next-step question now sends it as your message at once (no more "Answering…" stuck, also while the session is running), and the session list shows a changed model within seconds.

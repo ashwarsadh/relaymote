@@ -25,7 +25,15 @@ function principalOf(as) { return Principals.resolve(CONDUCTOR_DIR, as); }
 function boardFor(board, p) { return p && p.own ? Principals.narrow(board, p, Principals.load(CONDUCTOR_DIR).default) : board; }
 const log = (m) => { try { orch.log('[board] ' + m); } catch { console.log('[board] ' + m); } };
 
+// 22-Dec: a synchronous read of board.json froze the app 271 s in one night (a paging PC). After the first read the copy
+// in memory is served and the file is re-read off the thread when it has changed.
+let boardCopy = null;   // { file, mtime, looked, busy, text }
 function readBoard() {
+  const c = boardCopy;
+  if (c && c.file === BOARD_JSON && !process.env.RELAYMOTE_BOARD_FRESH) {   // env: tests that rewrite the board and read at once
+    if (!c.busy && Date.now() - c.looked >= 1000) refreshBoard(c);
+    return Object.assign({ ok: true }, JSON.parse(c.text));
+  }
   let raw;
   try { raw = fs.readFileSync(BOARD_JSON, 'utf8'); }
   catch (e) {
@@ -33,8 +41,25 @@ function readBoard() {
       ? 'board.json not found in ' + CONDUCTOR_DIR + ' (see docs/BOARD.md for the format)'
       : e.message };
   }
-  try { return Object.assign({ ok: true }, JSON.parse(raw)); }
+  try {
+    const val = Object.assign({ ok: true }, JSON.parse(raw));
+    let mtime = 0; try { mtime = fs.statSync(BOARD_JSON).mtimeMs; } catch {}
+    boardCopy = { file: BOARD_JSON, mtime, looked: Date.now(), busy: false, text: raw };
+    return val;
+  }
   catch (e) { return { ok: false, error: 'bad-board', detail: e.message }; }
+}
+async function refreshBoard(c) {
+  c.busy = true;
+  try {
+    const st = await fs.promises.stat(BOARD_JSON);
+    if (st.mtimeMs !== c.mtime) {
+      const raw = await fs.promises.readFile(BOARD_JSON, 'utf8');
+      JSON.parse(raw);
+      c.text = raw; c.mtime = st.mtimeMs;
+    }
+  } catch (e) { if (e.code === 'ENOENT') boardCopy = null; }
+  c.looked = Date.now(); c.busy = false;
 }
 
 function conductorId(board) {

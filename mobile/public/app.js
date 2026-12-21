@@ -2903,6 +2903,9 @@ function checkPermission(meta, force) {
 
 function renderQuestion(pq) {
   const box = $('question');
+  // 22-Dec: a next-step card he has answered stays gone even while the PC's copy still lists it (a running
+  // session records the message only when it takes it up).
+  if (pq && pq.wrap && (state.answeredWrap || {})[pq.id]) pq = null;
   state.question = pq || null;
   if (pq && pq.questions && pq.questions.length && state.permission) renderPermission(null);
   if (!pq || !pq.questions || !pq.questions.length) {
@@ -2960,8 +2963,25 @@ $('question').addEventListener('click', async (e) => {
     return toast('Answer every question — the widget asks them one at a time', true);
   }
 
+  // 22-Dec (Ashwar: "the answer was not going through, and relay mode was stuck"): a next-step answer is just his
+  // message, so it goes through the phone's outbox -- one cmid, retried, never typed twice, also while the session
+  // is running, and nothing waits on the PC's window or blocks the box.
+  if (state.question.wrap) {
+    const reply = answers.map(a => a.labels.concat(a.other || []).join(', ')).join('\n');
+    state.answeredWrap = state.answeredWrap || {};
+    state.answeredWrap[state.question.id] = 1;
+    obAdd(state.open, reply, []);
+    state.qpicked = {}; state.qother = {}; renderQuestion(null);
+    try { renderLog(state.messages, true); } catch (e) { clientLog('wrap render: ' + (e && e.message)); }
+    obFlush();
+    return;
+  }
+
   const btn = document.getElementById('q-send');
   btn.disabled = true; btn.textContent = 'Answering…';
+  // Any other question card never stays on "Answering…": after 10 s he is told and can tap again (the PC runs one
+  // answer per session at a time, so a second tap joins the first instead of answering twice).
+  const slow = setTimeout(() => { if (btn.isConnected && btn.disabled) { restore(); toast('The PC has not confirmed your answer yet — tap Send answer to try again.', true); } }, 10000);
   const restore = () => { btn.disabled = false; btn.textContent = 'Send answer'; };
   try {
     const d = await api('/api/answer', {
@@ -2974,11 +2994,12 @@ $('question').addEventListener('click', async (e) => {
         : r && r.fallback === 'message'
         ? 'No question box was open on the PC, so your answer went as a message: "' + String(r.sentText || '').slice(0, 80) + '"'
         : 'Answered',
-      revert: restore,
-      after: () => { state.qpicked = {}; state.qother = {}; renderQuestion(null); restore(); },
+      revert: () => { clearTimeout(slow); restore(); },
+      after: () => { clearTimeout(slow); state.qpicked = {}; state.qother = {}; renderQuestion(null); restore(); },
     });
     btn.textContent = 'Answering…';
   } catch (e) {
+    clearTimeout(slow);
     toast('Could not answer from here: ' + e.message + ' — answer it in the desktop app.', true);
     restore();
   }
@@ -3328,7 +3349,7 @@ async function send(target) {
   if (!state.open) return toast('Pick a session first', true);
   // A question card is open: the first tap ARMS the button (it reads "Send?" for 5 s) instead of only
   // showing a toast he may miss, which left the text sitting in the box (28-Oct).
-  if (state.question && !(state.sentDismissWarning && Date.now() < state.sentDismissWarning)) {
+  if (state.question && !state.question.wrap && !(state.sentDismissWarning && Date.now() < state.sentDismissWarning)) {
     state.sentDismissWarning = Date.now() + 5000;
     armSendButton(5000);
     return toast('A question is open — sending will DISMISS it. Tap Send again to send.', true);

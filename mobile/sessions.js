@@ -103,9 +103,32 @@ function shapesChanged() {
   if (shapeTimer.unref) shapeTimer.unref();
 }
 
+// 22-Dec (Ashwar: "the app is not updating the models"): an idle session's record was re-read only every 10 min (and a
+// rewrite in place does not move the folder's time), so a model changed on the PC stayed old in the list. A watcher
+// marks the rewritten record for re-reading, so the next refresh shows it within seconds.
+const watched = new Map();
+function watchStore(dirs) {
+  for (const dir of dirs) {
+    if (watched.has(dir)) continue;
+    try {
+      const w = fs.watch(dir, (ev, name) => {
+        const f = String(name || '');
+        if (!f.startsWith('local_') || !f.endsWith('.json')) return;
+        const hit = parsed.get(path.join(dir, f));
+        if (hit) { hit.statAt = 0; hit.dirty = true; }
+        cache.dirKey = null; cache.at = 0;
+      });
+      w.on('error', () => { try { w.close(); } catch {} watched.delete(dir); });
+      if (w.unref) w.unref();
+      watched.set(dir, w);
+    } catch {}
+  }
+}
+
 async function scan() {
   await seedShapes();
   const dirs = storeDirs();
+  watchStore(dirs);
   const files = [];
   for (const dir of dirs) {
     let names = [];
@@ -121,7 +144,7 @@ async function scan() {
   const recs = await mapLimit(files, 24, async file => {
     seen.add(file);
     const hit = parsed.get(file);
-    if (hit && hit.rec) {
+    if (hit && hit.rec && !hit.dirty) {
       const age = now - (hit.rec.lastActivityAt || 0);
       const since = now - (hit.statAt || 0);
       const recheck = age < 10 * 60 * 1000 ? 0

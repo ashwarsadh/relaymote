@@ -986,9 +986,11 @@ function cmidSave() {
 const TRANSIENT_SEND = new Set(['nav-lost', 'blocked', 'no-editor', 'not-found']);
 
 const sendJobs = new Map();
+const answering = new Map();   // session id -> jobId of the answer being delivered
 
-function uiJobWith(res, op, run, echo) {
+function uiJobWith(res, op, run, echo, onJobId) {
   const jobId = crypto.randomBytes(6).toString('hex');
+  if (onJobId) onJobId(jobId);
   const origin = res._agoClient || null;
   (async () => {
     let out;
@@ -2374,7 +2376,11 @@ async function handle(req, res) {
       return uiJob(res, 'group', () => desktop.setGroup(body.id, body.group), { id: body.id });
     }
     if (p === '/api/answer') {
-      return uiJobWith(res, 'answer', async () => {
+      // 22-Dec: one answer per session at a time -- a retry tap joins the running one instead of answering twice.
+      const inFlight = answering.get(body.id);
+      if (inFlight) return json(res, 202, { ok: true, pending: true, jobId: inFlight });
+      const done = () => answering.delete(body.id);
+      return uiJobWith(res, 'answer', () => (async () => {
         // 26-Oct: answering on the card opens the session on the PC. While the PC is in use, or for another principal,
         // the tap goes as a message through the background route instead (the window is never touched).
         const busy = windowBusy(req, url);
@@ -2410,7 +2416,7 @@ async function handle(req, res) {
           return { ...s, fallback: 'message', sentText: text, why: out.error };
         }
         return out;
-      }, out => ({ id: body.id, fallback: out && out.fallback, sentText: out && out.sentText }));
+      })().finally(done), out => ({ id: body.id, fallback: out && out.fallback, sentText: out && out.sentText }), (jobId) => answering.set(body.id, jobId));
     }
     if (p === '/api/new') {
       const cwd = String(body.cwd || '');

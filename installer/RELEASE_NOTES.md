@@ -1,3 +1,7 @@
+## 0.2.244
+
+Answering a next-step question now sends it as your message at once (no more "Answering…" stuck, also while the session is running), and the session list shows a changed model within seconds.
+
 ## 0.2.243
 
 Default models move to Claude 5.6: Opus 5.6 for sessions and levels, Sonnet 5.6 for the easy level. 5.5 and older stay selectable.

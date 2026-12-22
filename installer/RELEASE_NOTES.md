@@ -1,4 +1,4 @@
-## 0.2.251
+## 0.2.252
 
 Files open full screen. A PDF fits the width, zooms with a pinch or double tap, shows the page number, and is fetched in pieces with only the pages on screen drawn.
 

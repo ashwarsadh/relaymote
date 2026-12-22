@@ -582,7 +582,7 @@ a:visited{color:var(--accent)}
   padding:env(safe-area-inset-top,0px) 6px calc(var(--safe-b) + 4px)}
 #fileview h2, #fileview .file-actions{margin-left:6px; margin-right:6px}
 #fileview #file-path, #fileview .sheet-actions, #fileview .grab{display:none}
-#fileview .sheet-bar{margin:0; min-height:40px; border-radius:0}
+#fileview .sheet-bar[class]{margin:0; min-height:40px; border-radius:0}
 #fileview .filebody{overflow:auto; touch-action:pan-x pan-y; margin-top:8px}
 #fileview .htmlframe{height:100%}
 #fileview .htmlbar ~ .htmlframe{height:calc(100% - 54px)}

@@ -1,3 +1,7 @@
+## 0.2.248
+
+The transcript search index could use a full CPU core for hours when it was over its size cap. The trim now reads the index once instead of once per transcript.
+
 ## 0.2.247
 
 Two more causes of freezes on a busy PC removed: the goal register is re-read off the main thread and the inbox ledger only when it changes.

@@ -2444,42 +2444,123 @@ function pdfjs() {
     return m;
   }).catch(e => { pdfjsP = null; throw e; }));
 }
-let pdfZoom = 1;
+// 23-Dec (Ashwar: "Relaymote doesn't have ability to view docs like pdf on full page"): the whole screen, page width fits,
+// pinch or double-tap zooms, a page number, and a big file is never held whole: pdf.js asks for byte ranges, and only the
+// pages near the screen have a canvas.
+let pdfView = null;
+function pdfClose() {
+  const v = pdfView; if (!v) return; pdfView = null;
+  v.off.abort();
+  for (const t of v.tasks.values()) t.cancel();
+  v.load.destroy().catch(() => {});
+  $('pdf-pageno').classList.add('hidden');
+}
 async function renderPdf(seq) {
   const body = $('file-body');
-  const [lib, blob] = await Promise.all([pdfjs(), fileBlob()]);
+  const lib = await pdfjs();
   if (seq !== fileRaw.seq) return;
   // isEvalSupported:false keeps pdf.js from compiling font code (CVE-2024-4367 class) whatever the file holds.
-  const doc = await lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported: false }).promise;
-  if (seq !== fileRaw.seq) { doc.destroy(); return; }
-  const draw = async () => {
-    body.innerHTML = `<div class="empty">${doc.numPages} page${doc.numPages === 1 ? '' : 's'}</div><div class="pdfpages"></div>`;
-    const wrap = body.querySelector('.pdfpages');
-    const W = Math.max(240, (body.clientWidth || 360) - 2) * pdfZoom;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const io = new IntersectionObserver((es) => es.forEach(async (en) => {
-      if (!en.isIntersecting) return;
-      const c = en.target; io.unobserve(c);
-      const page = await doc.getPage(+c.dataset.n);
-      const vp = page.getViewport({ scale: (W / page.getViewport({ scale: 1 }).width) * dpr });
-      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
-      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise.catch(() => {});
-    }), { root: body, rootMargin: '600px 0px' });
-    for (let n = 1; n <= doc.numPages; n++) {
-      const page = await doc.getPage(n);
-      if (seq !== fileRaw.seq) return;
-      const v = page.getViewport({ scale: 1 });
-      const c = document.createElement('canvas');
-      c.dataset.n = n;
-      c.style.width = W + 'px'; c.style.height = Math.round(W * v.height / v.width) + 'px';
-      wrap.appendChild(c); io.observe(c);
-    }
+  const load = lib.getDocument({ url: fileRaw.url, withCredentials: true, isEvalSupported: false,
+    disableAutoFetch: true, disableStream: true, rangeChunkSize: 524288 });
+  const v = pdfView = { load, off: new AbortController(), tasks: new Map(), zoom: 1 };
+  const doc = await load.promise;
+  if (pdfView !== v) return;
+  const first = (await doc.getPage(1)).getViewport({ scale: 1 });
+  if (pdfView !== v) return;
+  body.innerHTML = '<div class="pdfpages"></div>';
+  const wrap = body.firstChild, pages = [], z = $('file-zoom'), no = $('pdf-pageno');
+  for (let n = 1; n <= doc.numPages; n++) {
+    const d = document.createElement('div');
+    d.className = 'pdfpage'; d.dataset.n = n; d.ratio = first.height / first.width;
+    wrap.appendChild(d); pages.push(d);
+  }
+  const fit = () => Math.max(240, body.clientWidth);
+  const size = () => { const w = Math.floor(fit() * v.zoom); for (const d of pages) { d.style.width = w + 'px'; d.style.height = Math.round(w * d.ratio) + 'px'; } };
+  const drop = (d) => {
+    const t = v.tasks.get(d); if (t) { t.cancel(); v.tasks.delete(d); }
+    const c = d.firstChild; if (c) { c.width = c.height = 0; c.remove(); }
+    d.drawn = 0;
   };
-  await draw();
-  const z = $('file-zoom');
-  z.classList.remove('hidden');
-  z.textContent = pdfZoom === 1 ? 'Zoom' : 'Fit';
-  z.onclick = () => { pdfZoom = pdfZoom === 1 ? 2 : 1; z.textContent = pdfZoom === 1 ? 'Zoom' : 'Fit'; draw(); };
+  const draw = async (d) => {
+    const w = parseInt(d.style.width, 10);
+    if (d.drawn === w) return;
+    d.drawn = w;
+    try {
+      const page = await doc.getPage(+d.dataset.n);
+      if (pdfView !== v || d.drawn !== w) return;
+      const one = page.getViewport({ scale: 1 });
+      if (Math.abs(one.height / one.width - d.ratio) > 0.001) { d.ratio = one.height / one.width; d.style.height = Math.round(w * d.ratio) + 'px'; }
+      // Sharp on the screen, but never a canvas past about 8 million pixels (phones give up above that).
+      const k = Math.min((w / one.width) * Math.min(window.devicePixelRatio || 1, 3), Math.sqrt(8e6 / (one.width * one.height)));
+      const vp = page.getViewport({ scale: k });
+      const cv = document.createElement('canvas');
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      const task = page.render({ canvasContext: cv.getContext('2d'), viewport: vp });
+      v.tasks.set(d, task);
+      await task.promise;
+      v.tasks.delete(d);
+      if (pdfView !== v || d.drawn !== w) return;
+      const old = d.firstChild; if (old) { old.width = old.height = 0; old.remove(); }
+      d.appendChild(cv);
+    } catch { if (d.drawn === w) d.drawn = 0; }
+  };
+  const look = () => {
+    if (pdfView !== v || !body.clientHeight) return;
+    const box = body.getBoundingClientRect(), h = box.height;
+    let cur = 1;
+    for (const d of pages) {
+      const r = d.getBoundingClientRect();
+      if (r.top <= box.top + h / 2) cur = +d.dataset.n;
+      if (r.bottom > box.top - h && r.top < box.bottom + h) draw(d); else if (d.drawn) drop(d);
+    }
+    no.textContent = cur + ' / ' + doc.numPages;
+  };
+  let queued = false;
+  const later = () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; look(); }); } };
+  // Zoom about a point on screen, so what is under the fingers stays there.
+  const zoomTo = (zoom, x, y) => {
+    zoom = Math.min(5, Math.max(1, zoom));
+    const box = body.getBoundingClientRect(), css = box.width / body.clientWidth || 1;
+    const px = (x - box.left) / css, py = (y - box.top) / css, k = zoom / v.zoom;
+    const left = (body.scrollLeft + px) * k - px, top = (body.scrollTop + py) * k - py;
+    v.zoom = zoom; wrap.style.transform = ''; size();
+    body.scrollLeft = left; body.scrollTop = top;
+    z.textContent = zoom === 1 ? 'Zoom' : 'Fit';
+    look();
+  };
+  const mid = () => { const b = body.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; };
+  const sig = { signal: v.off.signal };
+  let pinch = null, tap = null;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  body.addEventListener('scroll', later, { passive: true, ...sig });
+  window.addEventListener('resize', () => { size(); look(); }, sig);
+  body.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2) return;
+    const x = (e.touches[0].clientX + e.touches[1].clientX) / 2, y = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    const r = wrap.getBoundingClientRect(), css = body.getBoundingClientRect().width / body.clientWidth || 1;
+    wrap.style.transformOrigin = (x - r.left) / css + 'px ' + (y - r.top) / css + 'px';
+    pinch = { d: dist(e.touches), x, y, k: 1 }; tap = null;
+  }, { passive: true, ...sig });
+  body.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    pinch.k = Math.min(5 / v.zoom, Math.max(1 / v.zoom, dist(e.touches) / pinch.d));
+    wrap.style.transform = 'scale(' + pinch.k + ')';
+  }, { passive: false, ...sig });
+  const end = (e) => {
+    if (pinch && e.touches.length < 2) { const p = pinch; pinch = null; zoomTo(v.zoom * p.k, p.x, p.y); }
+  };
+  body.addEventListener('touchend', end, sig);
+  body.addEventListener('touchcancel', end, sig);
+  body.addEventListener('click', (e) => {
+    const now = Date.now();
+    if (tap && now - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) { tap = null; zoomTo(v.zoom > 1 ? 1 : 2.5, e.clientX, e.clientY); }
+    else tap = { at: now, x: e.clientX, y: e.clientY };
+  }, sig);
+  z.classList.remove('hidden'); z.textContent = 'Zoom';
+  z.onclick = () => zoomTo(v.zoom > 1 ? 1 : 2, ...mid());
+  no.classList.remove('hidden');
+  size(); look();
 }
 
 // 29-Nov-2026 (Ashwar: "Relaymote app doesn't support yet viewing HTML pages and maybe some other extensions"): in-app previews.
@@ -2581,6 +2662,7 @@ async function renderPptx(seq) {
 }
 
 async function openFile(p, sentUrl) {
+  pdfClose();
   showSheet($('fileview'));
   const name = p.split(/[\\/]/).pop() || p, e = extOf(name), seq = ++fileRaw.seq;
   $('file-name').textContent = name;

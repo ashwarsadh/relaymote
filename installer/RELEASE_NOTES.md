@@ -1,3 +1,7 @@
+## 0.2.251
+
+Files open full screen. A PDF fits the width, zooms with a pinch or double tap, shows the page number, and is fetched in pieces with only the pages on screen drawn.
+
 ## 0.2.250
 
 Board: a #number that is not a board card can open an outside card page (setting mailCardUrl, off by default), and searching the number shows the same link.

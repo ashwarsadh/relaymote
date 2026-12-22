@@ -566,8 +566,9 @@ a:visited{color:var(--accent)}
 .fileimg{max-width:100%; border-radius:10px; display:block}
 .file-actions{flex:none; display:flex; gap:8px; margin-top:10px}
 .file-actions .ghost{padding:9px 10px}
-.pdfpages{display:flex; flex-direction:column; gap:10px; overflow-x:auto}
-.pdfpages canvas{display:block; background:#fff; border-radius:6px; box-shadow:0 1px 4px rgba(0,0,0,.35); flex:none}
+.pdfpages{display:flex; flex-direction:column; gap:8px; width:max-content; min-width:100%}
+.pdfpage{background:#fff; margin:0 auto; flex:none; box-shadow:0 1px 4px rgba(0,0,0,.35)}
+.pdfpage canvas{display:block; width:100%; height:100%}
 .filebody audio,.filebody video{width:100%; display:block}
 .direntry{
   display:block; width:100%; text-align:left; padding:10px 12px; min-height:44px;
@@ -575,7 +576,18 @@ a:visited{color:var(--accent)}
   color:var(--txt); font:inherit; font-size:14px; cursor:pointer;
 }
 .direntry:last-child{border-bottom:none}
-#fileview .sheet-body{max-height:calc(92vh / var(--z,1))}
+/* 23-Dec: a file takes the whole screen; the X in the bar (and the phone's Back) returns to the chat. */
+#fileview{align-items:stretch; z-index:65}   /* above the sticky warning banner, which otherwise covers the X */
+#fileview .sheet-body{position:relative; width:100%; height:100%; max-width:none; max-height:none; border-radius:0; overflow:hidden;
+  padding:env(safe-area-inset-top,0px) 6px calc(var(--safe-b) + 4px)}
+#fileview h2, #fileview .file-actions{margin-left:6px; margin-right:6px}
+#fileview #file-path, #fileview .sheet-actions, #fileview .grab{display:none}
+#fileview .sheet-bar{margin:0; min-height:40px; border-radius:0}
+#fileview .filebody{overflow:auto; touch-action:pan-x pan-y; margin-top:8px}
+#fileview .htmlframe{height:100%}
+#fileview .htmlbar ~ .htmlframe{height:calc(100% - 54px)}
+.pdf-pageno{position:absolute; left:50%; bottom:calc(var(--safe-b) + 14px); transform:translateX(-50%); z-index:4; pointer-events:none;
+  background:rgba(0,0,0,.65); color:#fff; border-radius:12px; padding:3px 12px; font-size:13px}
 #file-path{margin-bottom:4px}
 
 .msg.user.queued{border:1px dashed var(--on-accent-line)}

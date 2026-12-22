@@ -1,3 +1,7 @@
+## 0.2.249
+
+Windows: the autostart tasks run at normal priority, so the server's disk reads are no longer slowed to a crawl on a busy drive.
+
 ## 0.2.248
 
 The transcript search index could use a full CPU core for hours when it was over its size cap. The trim now reads the index once instead of once per transcript.

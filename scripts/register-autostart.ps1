@@ -44,7 +44,7 @@ function DaemonArgs([bool]$hidden, [bool]$watchdog) {
 }
 function Settings {
   New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-    -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero)
+    -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -Priority 5
 }
 function Register([string]$name, $action, $trigger, [string]$logonType) {
   $p = New-ScheduledTaskPrincipal -UserId $User -LogonType $logonType -RunLevel Limited

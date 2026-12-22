@@ -283,8 +283,16 @@
       const dd = B.full || d;
       if (!r) {
         const w = (dd.inbox_waiting || []).find(x => String(x.n) === n) ? 'is waiting on someone else'
-          : (dd.inbox_resolved || []).find(x => String(x.n) === n) ? 'looks handled already' : 'is not an open card on the board';
-        toast(k + ' ' + w);
+          : (dd.inbox_resolved || []).find(x => String(x.n) === n) ? 'looks handled already' : '';
+        // Not on the board at all: it may be a mail card, which lives elsewhere. Only the whole board can say so.
+        const url = !w && B.full ? mailUrl(n) : '';
+        if (url) {
+          // The search shows the link as a row too: a tab opened after a wait can be blocked on a phone.
+          B.q = k; if ($('board-q')) $('board-q').value = k; render();
+          const tab = window.open(url, '_blank'); if (tab) tab.opener = null;
+          return;
+        }
+        toast(k + ' ' + (w || 'is not an open card on the board'));
         return;
       }
       // It may sit past the first cards, in the two-weeks-old fold, or (sent already) under Done.
@@ -608,6 +616,19 @@
     t.hidden = !!B.q;
   }
 
+  const mailUrl = (n) => {
+    const t = String((B.full && B.full.card_url) || (B.data && B.data.card_url) || '');
+    return /^https:\/\//.test(t) ? t.replace('{n}', n) : '';
+  };
+  /** A searched number that no board card has: one row that opens the mail card. */
+  function mailRow(q, d) {
+    const m = /^#?(\d{3,5})$/.exec(q);
+    if (!m || !d) return '';
+    const n = m[1], url = mailUrl(n);
+    if (!url || [].concat(d.inbox || [], d.inbox_waiting || [], d.inbox_resolved || []).some(x => String(x.n) === n)) return '';
+    return '<a class="bmailcard" href="' + esc(url) + '" target="_blank" rel="noopener">Mail card #' + n + ': open</a>';
+  }
+
   function searchView(light) {
     const q = B.q;
     const isGoal = /^g\d+$/.test(q);
@@ -630,11 +651,13 @@
     const rows = isGoal ? [] : (d.rows || []).filter(r => Filter.hay(r).includes(q));
     const head = '<div class="bsearch-h"><span>' + (goals.length + asks.length + rows.length) + ' for <b>' + esc(q) + '</b></span>'
       + '<button class="linkish" data-clearq="1">Clear search</button></div>';
+    const mail = isGoal ? '' : mailRow(q, d);
+    if (mail && !goals.length && !asks.length && !rows.length) return head + mail;
     if (!goals.length && !asks.length && !rows.length) {
       if (!B.full) return head + '<div class="empty">Looking it up…</div>';
       return head + '<div class="empty">' + (isGoal ? esc(q) + ' is not in the goal register.' : 'Nothing matches.') + '</div>';
     }
-    return head + goals.slice(0, 30).map(g => goalCard(g, d)).join('')
+    return head + mail + goals.slice(0, 30).map(g => goalCard(g, d)).join('')
       + (asks.length ? '<h4 class="bsub">Asks that mention it</h4>' + asks.map(needCard).join('') : '')
       + rows.map(sessionCard).join('');
   }

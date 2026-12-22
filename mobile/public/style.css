@@ -1282,6 +1282,7 @@ mark.hit.cur{background:#f5a524; color:#000}
 .bold-fold>.bcard{margin-top:8px}
 .bsearch-h{display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; color:var(--dim); padding:2px 2px 0}
 .bsearch-h b{color:var(--txt)}
+.bmailcard{display:block; padding:12px; margin:6px 0; border:1px solid var(--accent); border-radius:10px; color:var(--txt); text-decoration:underline}
 .bsubline{margin-top:3px; font-size:12.5px; color:var(--dim); line-height:1.35; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden}
 
 /* Settings › Now (settings-ui.js renderNow): live values, who/when, recent changes. */

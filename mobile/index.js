@@ -1655,7 +1655,7 @@ async function handle(req, res) {
       try { await sessions.refresh(); } catch {}
       const as = (identity && identity.principal) || url.searchParams.get('as');
       const r = p === '/api/board' ? await board.viewCached({ as }) : await board.needs({ as, goal: url.searchParams.get('goal') });
-      const body = r.body && r.body.ok ? Object.assign({}, p === '/api/board' ? board.phoneFull(r.body) : r.body, { bundle: assetVersion() }) : r.body;
+      const body = r.body && r.body.ok ? Object.assign({}, p === '/api/board' ? board.phoneFull(r.body) : r.body, { bundle: assetVersion(), card_url: String(config.get().mailCardUrl || '') }) : r.body;
       built = Date.now() - t0;
       res.setHeader('Server-Timing', 'build;dur=' + built);
       return json(res, r.code, body);

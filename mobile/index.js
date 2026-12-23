@@ -656,6 +656,7 @@ async function notifyAttention(all) {
     return;
   }
 
+  await sessions.prime(flagged.map(([s]) => s));
   const ncfg = config.get().notifications || {};
   for (const [s, st] of flagged) {
     if (attention.get(s.id) === st) {
@@ -810,6 +811,7 @@ async function poll() {
     try {
       const pend = outbox.pending();
       if (pend.length) {
+        await sessions.prime([...new Set(pend.map(e => e.session))].map(sid => sessions.get(sid)));
         let moved = false;
         for (const sid of new Set(pend.map(e => e.session))) {
           const sess = sessions.get(sid);
@@ -828,6 +830,7 @@ async function poll() {
     for (const [wid, cs] of watchers) {
       const sess = sessions.get(wid);
       if (!sess) continue;
+      await sessions.prime(sess);
       const stamp = sessions.transcriptStamp(sess);
       if (!stamp) continue;
       const stale = cs.filter(c => c.stamp !== stamp);
@@ -1520,6 +1523,7 @@ async function handle(req, res) {
       return json(res, 403, { ok: false, error: 'NOT_GRANTED', message: 'That session is not shared with you.' });
     }
     await sessions.refresh();
+    await sessions.prime(sessions.get(sid));
     const tr = sessions.transcriptPath(sessions.get(sid));
     if (!tr) return json(res, 404, { ok: false, error: 'NO_TRANSCRIPT' });
     const sent = await sentfiles.sentFiles(tr);
@@ -1977,6 +1981,7 @@ async function handle(req, res) {
     const bg = before === null ? await sessions.backgroundTasksSoon(sess) : [];
     // Decorated AFTER the scan, which feeds the list's live-job cache: the header dot and the list dot read one source.
     const dec = sessions.decorate([sess], desktop.loadSnapshot())[0];
+    await sessions.prime(sess, { tail: before === null ? 512 * 1024 : 0 });
     const tr = sessions.transcript(sess, {
       limit: Math.min(Number(url.searchParams.get('limit') || 60), 200),
       before: Number.isFinite(before) ? before : null,

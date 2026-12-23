@@ -331,7 +331,9 @@ function transcriptPath(sess) {
   if (!sess || !sess.cliSessionId) return null;
   const direct = path.join(PROJECTS, slugFor(sess.cwd), sess.cliSessionId + '.jsonl');
   const memo = pathSeen.get(direct);
-  if (memo && Date.now() - memo.at < PATH_TTL_MS) return memo.file;
+  // 24-Dec (g3211 follow-up): an expired path is still answered at once and checked again off the main thread. The
+  // synchronous existsSync cost 19.5 s of freezes in one day (a busy disk answers one in up to 3 s).
+  if (memo) { if (Date.now() - memo.at >= PATH_TTL_MS) recheck(direct, memo); return memo.file; }
   let file = null;
   if (fs.existsSync(direct)) file = direct;
   else { const hit = transcriptIndex().get(sess.cliSessionId + '.jsonl'); if (hit && fs.existsSync(hit)) file = hit; }
@@ -340,7 +342,52 @@ function transcriptPath(sess) {
   return file;
 }
 
+// prime(): the same look-ups done with async file calls (libuv threads) just before the synchronous functions need
+// them, so a slow disk delays one request and not the whole app. What it finds is trusted for PRIMED_MS only.
+const PRIMED_MS = 1000;
+const stampSeen = new Map(), tailSeen = new Map();
+const exists = (f) => fs.promises.access(f).then(() => true, () => false);
+function recheck(direct, memo) {
+  if (memo.checking) return;
+  memo.checking = true;
+  (async () => {
+    if (memo.file !== direct && await exists(direct)) return pathSeen.set(direct, { file: direct, at: Date.now() });
+    if (await exists(memo.file)) { memo.at = Date.now(); memo.checking = false; }
+    else pathSeen.delete(direct);
+  })().catch(() => { memo.checking = false; });
+}
+async function prime(list, { tail = 0 } = {}) {
+  await Promise.all([].concat(list || []).filter(s => s && s.cliSessionId).map(async (sess) => {
+    try {
+      const direct = path.join(PROJECTS, slugFor(sess.cwd), sess.cliSessionId + '.jsonl');
+      let memo = pathSeen.get(direct);
+      if (!memo) {
+        let file = await exists(direct) ? direct : null;
+        if (!file) { const hit = transcriptIndex().get(sess.cliSessionId + '.jsonl'); if (hit && await exists(hit)) file = hit; }
+        if (!file) return;
+        memo = { file, at: Date.now() }; pathSeen.set(direct, memo);
+      }
+      const st = await fs.promises.stat(memo.file);
+      stampSeen.delete(memo.file); stampSeen.set(memo.file, { stamp: st.size + ':' + st.mtimeMs, at: Date.now() });
+      if (stampSeen.size > 1000) stampSeen.delete(stampSeen.keys().next().value);
+      if (!tail) return;
+      const start = Math.max(0, st.size - tail), buf = Buffer.alloc(st.size - start);
+      const fh = await fs.promises.open(memo.file, 'r');
+      try { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) return; }
+      finally { await fh.close(); }
+      tailSeen.clear();   // one at a time: each is up to 512 KB
+      tailSeen.set(memo.file, { buf, size: tail, start, total: st.size, at: Date.now() });
+    } catch {}
+  }));
+}
+
 function readWindow(file, size, endAt) {
+  // The newest bytes prime() already read off the main thread, used once.
+  const t = endAt == null ? tailSeen.get(file) : null;
+  if (t && t.size >= size && Date.now() - t.at < PRIMED_MS) {
+    tailSeen.delete(file);
+    if (t.size === size) return { text: t.buf.toString('utf8'), start: t.start, end: t.total, total: t.total, truncated: t.start > 0 };
+  }
   const fd = fs.openSync(file, 'r');
   try {
     const total = fs.fstatSync(fd).size;
@@ -1098,6 +1145,8 @@ function pendingQuestion(sess, { maxBytes = 2 * 1024 * 1024 } = {}) {
 function transcriptStamp(sess) {
   const file = transcriptPath(sess);
   if (!file) return null;
+  const p = stampSeen.get(file);
+  if (p && Date.now() - p.at < PRIMED_MS) return p.stamp;
   try { const st = fs.statSync(file); return st.size + ':' + st.mtimeMs; } catch { return null; }
 }
 
@@ -1224,7 +1273,7 @@ async function searchSession(sess, query, { limit = 500, deadlineMs = 8000, uuid
 }
 
 module.exports = { unwrapForTest: unwrap, flattenForTest: flatten, byTypedTimeForTest: byTypedTime,
-  refresh, index, get, decorate, folders, transcript, pendingQuestion, pendingChips, chipsInFile, questionInFile, tailStats, backgroundTasksSoon, backgroundFromFile, backgroundTasks, refreshLiveJobs, liveJobs, noteLive, transcriptStamp, transcriptPath, slugFor,
+  refresh, index, get, decorate, folders, transcript, pendingQuestion, pendingChips, chipsInFile, questionInFile, tailStats, backgroundTasksSoon, backgroundFromFile, backgroundTasks, refreshLiveJobs, liveJobs, noteLive, transcriptStamp, transcriptPath, prime, slugFor,
   searchTranscripts, searchSession, ackDot, ackVersion,
   STORE, PROJECTS, SHAPE_FILE, saveShapesForTest: () => { shapeDirty = true; return saveShapes(); },
 };

@@ -32,6 +32,8 @@ if (!bin) { console.log('skip: no Edge/Chrome on this machine'); process.exit(0)
     await cdp('Network.setCookie', { name: 'baton_m', value: encodeURIComponent(d.token), url: `http://127.0.0.1:${d.app}/` });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${d.app}/` });
     check(await until(`typeof openChat === 'function' && state.sessions && state.sessions.length > 0`, 60000), 'app loaded with sessions');
+    await H.wait(10000);   // a fresh profile reloads itself once; let that happen first
+    await until(`typeof openChat === 'function' && state.sessions && state.sessions.length > 0`, 60000);
     await ev(`window.__tabs = []; window.open = (u) => { window.__tabs.push(u); return {}; }; openBoardAt({ card: '6124' }); true`);
     check(await until(`window.__tabs.length === 1`), 'tapping a number that is not on the board opens something');
     check(await ev(`window.__tabs[0]`) === 'https://mail.invalid/c/6124', 'it is the mail card link', await ev(`window.__tabs[0]`));

@@ -1,6 +1,7 @@
 // api-sessions.js — sessions the claude-api service runs for apps never notify, never show an unread/awaiting
 // dot, and the phone's "API" chip shows / folds / hides them (hidden by default). Ashwar 14-Oct-2026.
 'use strict';
+process.env.RELAYMOTE_SYNC_WRITES = '1';   // read the state file again at once
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

@@ -26,8 +26,10 @@ function stateFile() {
 
 function readIds(file) {
   let st;
-  try { st = fs.statSync(file); } catch { return new Set(); }
   const c = cache[file];
+  if (c && Date.now() - c.checked < 5000 && !process.env.RELAYMOTE_SYNC_WRITES) return c.ids;   // two stats per list cost 6.2 s of one freeze (23-Dec)
+  try { st = fs.statSync(file); } catch { return new Set(); }
+  if (c) c.checked = Date.now();
   if (c && c.mtime === st.mtimeMs) return c.ids;
   const out = new Set();
   try {
@@ -37,7 +39,7 @@ function readIds(file) {
       if (/^local_/.test(k)) out.add(k);                              // api-sessions.json: {sessionId: {app,title}}
     }
   } catch { return c ? c.ids : out; }   // a half-written file: keep the last good set
-  cache[file] = { mtime: st.mtimeMs, ids: out };
+  cache[file] = { mtime: st.mtimeMs, ids: out, checked: Date.now() };
   return out;
 }
 

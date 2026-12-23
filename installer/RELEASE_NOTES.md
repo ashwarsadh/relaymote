@@ -1,3 +1,7 @@
+## 0.2.256
+
+Fewer short freezes on a busy disk: the file checks behind an open session are done off the main thread.
+
 ## 0.2.255
 
 Windows: checking for the tray before an update no longer holds the app for about five seconds.

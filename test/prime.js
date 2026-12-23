@@ -1,0 +1,35 @@
+// prime.js — 24-Dec: the file look-ups of an open session are done off the main thread first, and give the same answers.
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prime-'));
+process.env.CLAUDE_CONFIG_DIR = dir;
+process.env.RELAYMOTE_HOME = path.join(dir, 'home');
+const sessions = require('../mobile/sessions');
+let failed = 0;
+const check = (ok, name) => { console.log((ok ? 'ok   ' : 'FAIL ') + name); if (!ok) failed++; };
+(async () => {
+  const sess = { id: 'local_p', cliSessionId: 'abc', cwd: 'C:\\work' };
+  const proj = path.join(sessions.PROJECTS, sessions.slugFor(sess.cwd));
+  fs.mkdirSync(proj, { recursive: true });
+  await sessions.prime(sess);
+  check(sessions.transcriptPath(sess) === null, 'no transcript yet: none, and the miss is not remembered');
+  const file = path.join(proj, 'abc.jsonl');
+  fs.writeFileSync(file, JSON.stringify({ type: 'user', timestamp: '2026-12-24T00:00:00Z', message: { role: 'user', content: 'hello there' } }) + '\n');
+  await sessions.prime(sess, { tail: 512 * 1024 });
+  const real = { open: fs.openSync, stat: fs.statSync, exists: fs.existsSync };
+  const used = [];
+  fs.openSync = (...a) => { used.push('open'); return real.open(...a); };
+  fs.statSync = (...a) => { used.push('stat'); return real.stat(...a); };
+  fs.existsSync = (...a) => { used.push('exists'); return real.exists(...a); };
+  const tr = sessions.transcript(sess, { limit: 60 });
+  const stamp = sessions.transcriptStamp(sess);
+  Object.assign(fs, { openSync: real.open, statSync: real.stat, existsSync: real.exists });
+  check(tr.ok && tr.messages.length === 1 && tr.messages[0].text === 'hello there' && tr.size === fs.statSync(file).size, 'after prime the messages are the file\'s');
+  check(used.length === 0, 'and reading them made no blocking file call (' + used.join() + ')');
+  check(stamp === fs.statSync(file).size + ':' + fs.statSync(file).mtimeMs, 'the stamp matches the file');
+  fs.appendFileSync(file, JSON.stringify({ type: 'user', timestamp: '2026-12-24T00:00:01Z', message: { role: 'user', content: 'second' } }) + '\n');
+  check(sessions.transcript(sess, { limit: 60 }).messages.length === 2, 'the primed bytes are used once: a later read sees the new line');
+  fs.rmSync(dir, { recursive: true, force: true });
+  console.log(failed ? failed + ' FAILED' : 'all prime checks passed');
+  process.exit(failed ? 1 : 0);
+})();

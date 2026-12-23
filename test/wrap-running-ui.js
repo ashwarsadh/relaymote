@@ -33,6 +33,8 @@ if (!bin) { console.log('skip: no Edge/Chrome on this machine'); process.exit(0)
     await cdp('Network.setCookie', { name: 'baton_m', value: encodeURIComponent(d.token), url: `http://127.0.0.1:${d.app}/` });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${d.app}/` });
     check(await until(`typeof openChat === 'function' && state.sessions && state.sessions.length > 0`, 60000), 'app loaded with sessions');
+    await H.wait(10000);   // a fresh profile reloads itself once; on a slow build machine that lands mid-test
+    await until(`typeof openChat === 'function' && state.sessions && state.sessions.length > 0`, 60000);
 
     const id = rec.sessionId;
     await ev(`openChat(${JSON.stringify(id)}); true`);

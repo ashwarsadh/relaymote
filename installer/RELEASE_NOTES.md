@@ -1,4 +1,4 @@
-## 0.2.253
+## 0.2.254
 
 Windows: checking for the tray before an update no longer holds the app for about five seconds.
 

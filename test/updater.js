@@ -191,24 +191,24 @@ const check = (ok, name, extra) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name
   // After the restart into the new version: recorded once, task removed, tray back only if it was on.
   const stFile = path.join(process.env.RELAYMOTE_HOME, 'state', 'update.json');
   const cur = require('../package.json').version;
-  const land = (st, trayUp) => {
+  const land = async (st, trayUp) => {
     fs.mkdirSync(path.dirname(stFile), { recursive: true });
     fs.writeFileSync(stFile, JSON.stringify(st));
     const did = [];
-    const r = U.landed({ isTrayRunning: () => trayUp, openTray: () => did.push('tray'), run: (exe, a) => { did.push(exe + ' ' + a.join(' ')); return { status: 0 }; } });
+    const r = await U.landed({ isTrayRunning: () => trayUp, openTray: () => did.push('tray'), run: (exe, a) => { did.push(exe + ' ' + a.join(' ')); return { status: 0 }; } });
     return { r, did, after: JSON.parse(fs.readFileSync(stFile, 'utf8')) };
   };
-  let x = land({ trayRunning: true, installing: { from: '0.0.1', to: cur } }, false);
+  let x = await land({ trayRunning: true, installing: { from: '0.0.1', to: cur } }, false);
   check(x.r && x.r.landedAt && x.r.trayRestarted === true && x.did.includes('tray') && !x.after.installing && x.after.lastInstalled.to === cur,
     'landed: recorded, installing cleared, and the tray that was running is started again', x);
   check(process.platform !== 'win32' || x.did.includes('schtasks.exe /Delete /TN ' + U.UPDATE_TASK + ' /F'), 'landed: the one-shot task is deleted', x.did);
-  x = land({ trayRunning: true, installing: { from: '0.0.1', to: cur } }, true);
+  x = await land({ trayRunning: true, installing: { from: '0.0.1', to: cur } }, true);
   check(!x.did.includes('tray') && !x.r.trayRestarted, 'a tray already back is not started twice', x);
-  x = land({ trayRunning: false, installing: { from: '0.0.1', to: cur } }, false);
+  x = await land({ trayRunning: false, installing: { from: '0.0.1', to: cur } }, false);
   check(!x.did.includes('tray'), 'no tray before the update: none after', x);
-  x = land({ trayRunning: true, installing: { from: cur, to: '99.0.0' } }, false);
+  x = await land({ trayRunning: true, installing: { from: cur, to: '99.0.0' } }, false);
   check(x.r === null && x.did.length === 0 && x.after.installing, 'still on the old version (install failed): nothing recorded, nothing started', x);
-  x = land({ trayRunning: true, lastInstalled: { to: cur } }, false);
+  x = await land({ trayRunning: true, lastInstalled: { to: cur } }, false);
   check(x.r === null && x.did.length === 0, 'nothing being installed: landed() does nothing (it runs at every start)', x);
 
   try { fs.rmSync(TMP, { recursive: true, force: true }); } catch {}

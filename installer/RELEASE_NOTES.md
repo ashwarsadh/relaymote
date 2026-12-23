@@ -1,3 +1,7 @@
+## 0.2.253
+
+Windows: checking for the tray before an update no longer holds the app for about five seconds.
+
 ## 0.2.252
 
 Files open full screen. A PDF fits the width, zooms with a pinch or double tap, shows the page number, and is fetched in pieces with only the pages on screen drawn.

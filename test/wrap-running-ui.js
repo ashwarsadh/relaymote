@@ -41,10 +41,17 @@ if (!bin) { console.log('skip: no Edge/Chrome on this machine'); process.exit(0)
     await until(`state.open === ${JSON.stringify(id)}`);
     // The list's "running" mark comes from Desktop's sidebar, which the fake does not have: set it as a poll would.
     await ev(`(() => { for (const l of [state.sessions, state.rawSessions || []]) for (const x of l) if (x.id === state.open) x.running = true; return true; })()`);
-    await ev(`renderQuestion({ id: 'wrap:t1', wrap: true, questions: [{ header: 'Next step', question: 'Do we have rights?', multiSelect: false, options: [{ label: 'Yes, we have rights' }, { label: 'No, keep internal' }] }] }); true`);
-    check(await ev(`!document.getElementById('question').classList.contains('hidden') && !!document.querySelector('#question .qopt')`), 'the next-step card appears while it runs');
-    check(await ev(`(() => { const t = document.querySelector('#composer textarea, textarea#msg, textarea'); t.focus(); return !t.disabled && !t.readOnly && document.activeElement === t; })()`), 'and the box still accepts typing');
-    await ev(`document.querySelector('#question .qopt').click(); document.getElementById('q-send').click(); true`);
+    // One step: the server does not list this made-up card, so a refresh between two steps would clear it before the tap.
+    const shown = await ev(`(() => {
+      renderQuestion({ id: 'wrap:t1', wrap: true, questions: [{ header: 'Next step', question: 'Do we have rights?', multiSelect: false, options: [{ label: 'Yes, we have rights' }, { label: 'No, keep internal' }] }] });
+      const card = !document.getElementById('question').classList.contains('hidden') && !!document.querySelector('#question .qopt');
+      const t = document.querySelector('#composer textarea, textarea#msg, textarea'); t.focus();
+      const box = !t.disabled && !t.readOnly && document.activeElement === t;
+      document.querySelector('#question .qopt').click(); document.getElementById('q-send').click();
+      return { card, box };
+    })()`);
+    check(shown && shown.card, 'the next-step card appears while it runs', shown);
+    check(shown && shown.box, 'and the box still accepts typing', shown);
     check(await ev(`!state.question && document.getElementById('question').classList.contains('hidden')`), 'the card closes on the tap (no "Answering…")');
     check(await ev(`!document.getElementById('btn-send').disabled && !(state.sentDismissWarning > Date.now())`), 'the box is free');
     await ev(`renderQuestion({ id: 'wrap:t1', wrap: true, questions: [{ question: 'x', options: [{ label: 'a' }] }] }); true`);

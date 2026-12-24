@@ -835,7 +835,7 @@ async function poll() {
       if (!stamp) continue;
       const stale = cs.filter(c => c.stamp !== stamp);
       if (!stale.length) continue;
-      const tr = sessions.transcript(sess, { limit: 60 });
+      const tr = await sessions.transcriptSoon(sess, { limit: 60 });
       const pq = sessions.pendingQuestion(sess);
       const dec = all.find(s => s.id === wid);
       // startByte/hasMore let the client keep its paging state true when it keeps the tail alone.
@@ -1149,7 +1149,7 @@ async function doSend(id, text, attachments, { noUi = false, onSlip = null } = {
       await sessions.refresh();
       const sess = sessions.get(id);
       if (!sess) return false;
-      const tr = sessions.transcript(sess, { limit: 14 });
+      const tr = await sessions.transcriptSoon(sess, { limit: 14 });
       const needle = body.trim().slice(0, 60);
       if (!needle) return false;
       return (tr.messages || []).some(m => {
@@ -1981,8 +1981,8 @@ async function handle(req, res) {
     const bg = before === null ? await sessions.backgroundTasksSoon(sess) : [];
     // Decorated AFTER the scan, which feeds the list's live-job cache: the header dot and the list dot read one source.
     const dec = sessions.decorate([sess], desktop.loadSnapshot())[0];
-    await sessions.prime(sess, { tail: before === null ? 512 * 1024 : 0 });
-    const tr = sessions.transcript(sess, {
+    await sessions.prime(sess);
+    const tr = await sessions.transcriptSoon(sess, {
       limit: Math.min(Number(url.searchParams.get('limit') || 60), 200),
       before: Number.isFinite(before) ? before : null,
     });

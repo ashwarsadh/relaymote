@@ -1,3 +1,7 @@
+## 0.2.257
+
+Fewer freezes on a busy disk: session pages are read in a worker, and three repeated file operations are no longer repeated.
+
 ## 0.2.256
 
 Fewer short freezes on a busy disk: the file checks behind an open session are done off the main thread.

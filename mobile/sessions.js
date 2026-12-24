@@ -345,7 +345,7 @@ function transcriptPath(sess) {
 // prime(): the same look-ups done with async file calls (libuv threads) just before the synchronous functions need
 // them, so a slow disk delays one request and not the whole app. What it finds is trusted for PRIMED_MS only.
 const PRIMED_MS = 1000;
-const stampSeen = new Map(), tailSeen = new Map();
+const stampSeen = new Map();
 const exists = (f) => fs.promises.access(f).then(() => true, () => false);
 function recheck(direct, memo) {
   if (memo.checking) return;
@@ -356,7 +356,7 @@ function recheck(direct, memo) {
     else pathSeen.delete(direct);
   })().catch(() => { memo.checking = false; });
 }
-async function prime(list, { tail = 0 } = {}) {
+async function prime(list) {
   await Promise.all([].concat(list || []).filter(s => s && s.cliSessionId).map(async (sess) => {
     try {
       const direct = path.join(PROJECTS, slugFor(sess.cwd), sess.cliSessionId + '.jsonl');
@@ -370,24 +370,11 @@ async function prime(list, { tail = 0 } = {}) {
       const st = await fs.promises.stat(memo.file);
       stampSeen.delete(memo.file); stampSeen.set(memo.file, { stamp: st.size + ':' + st.mtimeMs, at: Date.now() });
       if (stampSeen.size > 1000) stampSeen.delete(stampSeen.keys().next().value);
-      if (!tail) return;
-      const start = Math.max(0, st.size - tail), buf = Buffer.alloc(st.size - start);
-      const fh = await fs.promises.open(memo.file, 'r');
-      try { const { bytesRead } = await fh.read(buf, 0, buf.length, start); if (bytesRead !== buf.length) return; }
-      finally { await fh.close(); }
-      tailSeen.clear();   // one at a time: each is up to 512 KB
-      tailSeen.set(memo.file, { buf, size: tail, start, total: st.size, at: Date.now() });
     } catch {}
   }));
 }
 
 function readWindow(file, size, endAt) {
-  // The newest bytes prime() already read off the main thread, used once.
-  const t = endAt == null ? tailSeen.get(file) : null;
-  if (t && t.size >= size && Date.now() - t.at < PRIMED_MS) {
-    tailSeen.delete(file);
-    if (t.size === size) return { text: t.buf.toString('utf8'), start: t.start, end: t.total, total: t.total, truncated: t.start > 0 };
-  }
   const fd = fs.openSync(file, 'r');
   try {
     const total = fs.fstatSync(fd).size;
@@ -840,6 +827,14 @@ function transcript(sess, { limit = 60, minSpoken = 8, minUser = 2, before = nul
   };
 }
 
+// 24-Dec: reading and parsing a page of a session held the loop up to 9 s on a busy disk (71 s in one day), so the
+// phone's routes ask a worker for it. transcript() itself stays for the worker and as the fallback.
+async function transcriptSoon(sess, opts) {
+  const arg = { sess: { id: sess.id, cliSessionId: sess.cliSessionId, cwd: sess.cwd }, opts };
+  try { return await require('../lib/off-thread').run('view', 'view.read', arg); }
+  catch { return transcript(sess, opts); }
+}
+
 // Parsed incrementally: a transcript only grows, so each call reads just the bytes appended since the
 // last one (a full re-read of a long transcript cost 240-630 ms on every session open).
 const BG_CHUNK = 16 * 1048576;
@@ -1273,7 +1268,7 @@ async function searchSession(sess, query, { limit = 500, deadlineMs = 8000, uuid
 }
 
 module.exports = { unwrapForTest: unwrap, flattenForTest: flatten, byTypedTimeForTest: byTypedTime,
-  refresh, index, get, decorate, folders, transcript, pendingQuestion, pendingChips, chipsInFile, questionInFile, tailStats, backgroundTasksSoon, backgroundFromFile, backgroundTasks, refreshLiveJobs, liveJobs, noteLive, transcriptStamp, transcriptPath, prime, slugFor,
+  refresh, index, get, decorate, folders, transcript, pendingQuestion, pendingChips, chipsInFile, questionInFile, tailStats, backgroundTasksSoon, backgroundFromFile, backgroundTasks, refreshLiveJobs, liveJobs, noteLive, transcriptStamp, transcriptPath, prime, transcriptSoon, slugFor,
   searchTranscripts, searchSession, ackDot, ackVersion,
   STORE, PROJECTS, SHAPE_FILE, saveShapesForTest: () => { shapeDirty = true; return saveShapes(); },
 };

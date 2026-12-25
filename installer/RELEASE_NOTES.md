@@ -1,3 +1,7 @@
+## 0.2.258
+
+When the PC cannot be reached, the app can show a line another server publishes about it (setting pcStatusUrl), for example that nobody has signed in.
+
 ## 0.2.257
 
 Fewer freezes on a busy disk: session pages are read in a worker, and three repeated file operations are no longer repeated.

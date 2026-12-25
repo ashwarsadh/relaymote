@@ -49,6 +49,21 @@ async function phoneHasInternet() {
   try { await fetch('https://www.gstatic.com/generate_204', { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(5000) }); return true; }
   catch { return false; }
 }
+// 25-Dec: the PC can be on with nobody signed in, so Relaymote is not running and cannot say so. Another server
+// publishes one finished sentence about that; its address is kept on the phone, because the PC cannot send it then.
+const PC_STATUS_KEY = 'relaymote.pcStatusUrl';
+function keepPcStatusUrl(u) { try { if (u) localStorage.setItem(PC_STATUS_KEY, u); else localStorage.removeItem(PC_STATUS_KEY); } catch {} }
+/** The sentence to show for a failed reach of the PC, or '' (no address, fetch failed, empty, or over 5 minutes old). */
+async function pcStatusLine(kind) {
+  if (kind !== 'pc-down' && kind !== 'net') return '';
+  try {
+    const url = localStorage.getItem(PC_STATUS_KEY);
+    if (!url) return '';
+    const r = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    const j = r.ok ? await r.json() : null;
+    return j && j.line && Date.now() / 1000 - j.checked < 300 ? String(j.line) : '';
+  } catch { return ''; }
+}
 const isPcDownStatus = (n) => n === 530 || (n >= 502 && n <= 504) || (n >= 520 && n <= 527);
 const api = async (path, opts) => {
   const method = ((opts && opts.method) || 'GET').toUpperCase();
@@ -1766,7 +1781,12 @@ function noteLinkState(d) {
 // view (offline / PC unreachable) comes first, because then the PC's state is unknown; otherwise the
 // PC's named Claude Desktop state (lib/desktop-state.js). Messages waiting on the phone are counted.
 state.connIssue = null;
-function noteConnFail(e) { state.connIssue = { kind: e.kind, text: e.why || e.message, at: Date.now() }; renderDeskState(); paintConnDot(); }
+function noteConnFail(e) {
+  const was = state.connIssue;
+  const issue = state.connIssue = { kind: e.kind, text: e.why || e.message, at: Date.now(), pcLine: (was && was.pcLine) || '' };
+  renderDeskState(); paintConnDot();
+  pcStatusLine(e.kind).then(line => { if (state.connIssue === issue) { issue.pcLine = line; renderDeskState(); } });
+}
 function noteConnOk() { if (state.connIssue) { state.connIssue = null; renderDeskState(); } }
 function renderDeskState() {
   const el = $('deskstate');
@@ -1783,7 +1803,7 @@ function renderDeskState() {
   el.classList.remove('hidden');
   el.dataset.state = c ? 'phone-' + c.kind : d.state;
   el.innerHTML = '<div class="bk-head">' + esc(c ? CONN_TITLE[c.kind] || 'Your PC can\'t be reached' : d.title) + '</div>' +
-    '<div class="bk-text">' + esc(c ? c.text : d.text + (d.detail ? ' (' + d.detail + ')' : '')) + '</div>' +
+    '<div class="bk-text">' + esc(c ? c.pcLine || c.text : d.text + (d.detail ? ' (' + d.detail + ')' : '')) + '</div>' +
     (n ? '<div class="bk-text bk-wait">' + n + ' message' + (n > 1 ? 's' : '') + ' waiting on this phone — they go by themselves, in order.</div>' : '');
 }
 window.addEventListener('offline', () => noteConnFail(connErr('offline')));
@@ -4850,6 +4870,7 @@ const tmark = (k) => { try { window.__relaymoteT[k] = Math.round(performance.now
   try {
     state.boot = await api('/api/bootstrap' + (BUILD ? '?build=' + encodeURIComponent(BUILD) : ''));
     tmark('bootstrap');
+    if (state.boot) keepPcStatusUrl(state.boot.pcStatusUrl);
     // A scoped login (Ajay's Access email): the server says who this is; the app opens on his Conductor.
     if (state.boot && state.boot.principal) {
       let had = ''; try { had = localStorage.getItem(PRINCIPAL_KEY) || ''; } catch {}
@@ -4913,6 +4934,7 @@ const tmark = (k) => { try { window.__relaymoteT[k] = Math.round(performance.now
       `<p>${esc(e.message)}</p>` +
       (n ? `<p>${n} message${n > 1 ? 's are' : ' is'} waiting on this phone and will go by ${n > 1 ? 'themselves, in order,' : 'itself'} once your PC is reachable.</p>` : '') +
       '<button onclick="location.reload()">Try again</button></div></div>');
+    pcStatusLine(e.kind).then(line => { const p = line && document.querySelector('#boot-fail p'); if (p) p.textContent = line; });
     window.addEventListener('online', () => location.reload(), { once: true });
     setTimeout(() => location.reload(), 20000);
   }

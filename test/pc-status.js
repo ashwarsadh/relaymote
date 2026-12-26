@@ -56,6 +56,15 @@ if (!bin) { console.log('skip: no Edge/Chrome on this machine'); process.exit(0)
     reply = { line: LINE, checked: now() };
     check(await ev(`pcStatusLine('timeout')`) === '', 'a slow PC is not asked about');
     check(await ev(`pcStatusLine('pc-down')`) === LINE, 'the tunnel-down case is');
+    reply = null;
+    const banner = () => ev(`document.querySelector('#deskstate .bk-head').textContent + ' | ' + document.querySelector('#deskstate .bk-text').textContent`);
+    await ev(`pcUpAgain(); state.connIssue = null; noteConnFail(connErr('pc-down', 502)); true`);
+    check(/^Your PC can.t be reached|Reconnecting/.test(await banner()) && !/probably restarted/.test(await banner()), 'the first minutes say it is reconnecting', await banner());
+    await ev(`localStorage.setItem('relaymote.downSince', JSON.stringify({ since: Date.now() - 200000, last: Date.now() - 5000 })); noteConnFail(connErr('pc-down', 502)); true`);
+    check(/not running on the PC \| The PC probably restarted\. Somebody must sign in/.test(await banner()), 'after 3 minutes it says who must sign in', await banner());
+    check(await ev(`pcLongDown('pc-down', Date.now() + 3600000)`) === false, 'an old outage is not carried into a new one');
+    await ev(`noteConnOk(); true`);
+    check(await ev(`localStorage.getItem('relaymote.downSince')`) === null, 'a good answer forgets it');
   } finally {
     try { br.kill(); } catch {}
     try { await d.stop(); } catch {}

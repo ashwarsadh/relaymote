@@ -64,6 +64,20 @@ async function pcStatusLine(kind) {
     return j && j.line && Date.now() / 1000 - j.checked < 300 ? String(j.line) : '';
   } catch { return ''; }
 }
+// 26-Dec: "a minute or two" stayed on staff screens for two hours after a restart. After 3 minutes of failures the
+// screen says what is true. The start of the outage is kept, because the boot card reloads the page every 20 s.
+const DOWN_KEY = 'relaymote.downSince', LONG_DOWN_MS = 3 * 60000;
+const PC_RESTARTED = 'The PC probably restarted. Somebody must sign in on the PC (Ashwar\'s account), then it works again. Your message is saved on this phone and goes by itself.';
+function pcLongDown(kind, now = Date.now()) {
+  if (kind !== 'pc-down') return false;
+  try {
+    const v = JSON.parse(localStorage.getItem(DOWN_KEY) || 'null');
+    const since = v && now - v.last < 2 * 60000 ? v.since : now;
+    localStorage.setItem(DOWN_KEY, JSON.stringify({ since, last: now }));
+    return now - since >= LONG_DOWN_MS;
+  } catch { return false; }
+}
+function pcUpAgain() { try { localStorage.removeItem(DOWN_KEY); } catch {} }
 const isPcDownStatus = (n) => n === 530 || (n >= 502 && n <= 504) || (n >= 520 && n <= 527);
 const api = async (path, opts) => {
   const method = ((opts && opts.method) || 'GET').toUpperCase();
@@ -1783,11 +1797,12 @@ function noteLinkState(d) {
 state.connIssue = null;
 function noteConnFail(e) {
   const was = state.connIssue;
-  const issue = state.connIssue = { kind: e.kind, text: e.why || e.message, at: Date.now(), pcLine: (was && was.pcLine) || '' };
+  const long = pcLongDown(e.kind);
+  const issue = state.connIssue = { kind: e.kind, text: long ? PC_RESTARTED : e.why || e.message, long, at: Date.now(), pcLine: (was && was.pcLine) || '' };
   renderDeskState(); paintConnDot();
   pcStatusLine(e.kind).then(line => { if (state.connIssue === issue) { issue.pcLine = line; renderDeskState(); } });
 }
-function noteConnOk() { if (state.connIssue) { state.connIssue = null; renderDeskState(); } }
+function noteConnOk() { pcUpAgain(); if (state.connIssue) { state.connIssue = null; renderDeskState(); } }
 function renderDeskState() {
   const el = $('deskstate');
   if (!el) return;
@@ -1802,7 +1817,7 @@ function renderDeskState() {
   if (!c && !d) { el.classList.add('hidden'); el.innerHTML = ''; return; }
   el.classList.remove('hidden');
   el.dataset.state = c ? 'phone-' + c.kind : d.state;
-  el.innerHTML = '<div class="bk-head">' + esc(c ? CONN_TITLE[c.kind] || 'Your PC can\'t be reached' : d.title) + '</div>' +
+  el.innerHTML = '<div class="bk-head">' + esc(c ? (c.long && 'Relaymote is not running on the PC') || CONN_TITLE[c.kind] || 'Your PC can\'t be reached' : d.title) + '</div>' +
     '<div class="bk-text">' + esc(c ? c.pcLine || c.text : d.text + (d.detail ? ' (' + d.detail + ')' : '')) + '</div>' +
     (n ? '<div class="bk-text bk-wait">' + n + ' message' + (n > 1 ? 's' : '') + ' waiting on this phone — they go by themselves, in order.</div>' : '');
 }
@@ -4871,6 +4886,7 @@ const tmark = (k) => { try { window.__relaymoteT[k] = Math.round(performance.now
     state.boot = await api('/api/bootstrap' + (BUILD ? '?build=' + encodeURIComponent(BUILD) : ''));
     tmark('bootstrap');
     if (state.boot) keepPcStatusUrl(state.boot.pcStatusUrl);
+    pcUpAgain();
     // A scoped login (Ajay's Access email): the server says who this is; the app opens on his Conductor.
     if (state.boot && state.boot.principal) {
       let had = ''; try { had = localStorage.getItem(PRINCIPAL_KEY) || ''; } catch {}
@@ -4929,9 +4945,10 @@ const tmark = (k) => { try { window.__relaymoteT[k] = Math.round(performance.now
     // 21-Oct: a boot that could not reach the PC leaves no trace there; the next boot that does reports it.
     try { localStorage.setItem('baton.bootFail', JSON.stringify({ at: Date.now(), ms: Math.round(performance.now()), kind: e.kind || '', msg: String(e.message || '').slice(0, 160), share: SHARE_ID })); } catch {}
     const n = obItems.length;
+    const long = pcLongDown(e.kind);
     document.body.insertAdjacentHTML('beforeend',
-      '<div class="reauth" id="boot-fail"><div><b>' + esc(e.conn ? CONN_TITLE[e.kind] : 'Relaymote could not start') + '</b>' +
-      `<p>${esc(e.message)}</p>` +
+      '<div class="reauth" id="boot-fail"><div><b>' + esc(long ? 'Relaymote is not running on the PC' : e.conn ? CONN_TITLE[e.kind] : 'Relaymote could not start') + '</b>' +
+      `<p>${esc(long ? PC_RESTARTED : e.message)}</p>` +
       (n ? `<p>${n} message${n > 1 ? 's are' : ' is'} waiting on this phone and will go by ${n > 1 ? 'themselves, in order,' : 'itself'} once your PC is reachable.</p>` : '') +
       '<button onclick="location.reload()">Try again</button></div></div>');
     pcStatusLine(e.kind).then(line => { const p = line && document.querySelector('#boot-fail p'); if (p) p.textContent = line; });

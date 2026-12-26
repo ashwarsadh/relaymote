@@ -1,6 +1,6 @@
 ## 0.2.259
 
-When the PC has been restarted and nobody has signed in, staff logins now get the PC status line too, and the reconnecting message says who has to sign in.
+When the PC has been restarted and nobody has signed in, staff logins now get the PC status line too, and after 3 minutes the reconnecting message says the PC probably restarted and somebody must sign in.
 
 ## 0.2.258
 

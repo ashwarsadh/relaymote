@@ -41,7 +41,7 @@ function connErr(kind, status) {
   // watchdog restart it) and is back within a minute or two. "Link is down" read as an outage; say what is really happening.
   const restarting = kind === 'pc-down' && status >= 502 && status <= 504;
   const title = restarting ? 'Reconnecting to your PC' : CONN_TITLE[kind];
-  const why = (restarting ? 'Relaymote on the PC is restarting, which usually takes a minute or two. Your message is saved on this phone and goes by itself; no need to do anything.' : CONN_WHY[kind]) + (status ? ' (code ' + status + ')' : '');
+  const why = (restarting ? 'Relaymote on the PC is not answering. A restart takes a minute or two. If it lasts longer, the PC was switched off or restarted: Ashwar has to sign in to Windows on it. Your message is saved on this phone and goes by itself.' : CONN_WHY[kind]) + (status ? ' (code ' + status + ')' : '');
   return Object.assign(new Error(title + '. ' + why), { kind, why, status: status || null, conn: true, restarting });
 }
 /** true when this phone reaches the wider internet (a Google 204, no-cors). Asked only after a call to the PC failed. */

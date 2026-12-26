@@ -1,3 +1,7 @@
+## 0.2.259
+
+When the PC has been restarted and nobody has signed in, staff logins now get the PC status line too, and the reconnecting message says who has to sign in.
+
 ## 0.2.258
 
 When the PC cannot be reached, the app can show a line another server publishes about it (setting pcStatusUrl), for example that nobody has signed in.

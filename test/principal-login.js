@@ -37,7 +37,7 @@ https.get = function (url, opts, cb) {
     return `${h}.${p}.${crypto.sign('RSA-SHA256', Buffer.from(h + '.' + p), privateKey).toString('base64url')}`;
   };
 
-  const w = H.world('plogin', { settings: { board: { dir: boardDir } } });
+  const w = H.world('plogin', { settings: { board: { dir: boardDir }, pcStatusUrl: 'https://status.invalid/pc.json' } });
   const ids = w.sessions().map(s => s.sessionId || s.id).filter(Boolean);
   check(ids.length >= 4, 'precondition: at least 4 sessions on disk', ids.length);
   const [AJAY_C, TOUCHED, STALE, OTHER] = ids;
@@ -134,6 +134,7 @@ https.get = function (url, opts, cb) {
     r = await asAjay('/api/sessions?limit=300&k=' + encodeURIComponent(d.token));
     check((r.json.sessions || []).length === 2, 'even the owner ?k= cannot lift a bound login', (r.json.sessions || []).length);
     r = await asAjay('/api/bootstrap');
+    check(r.json.pcStatusUrl === 'https://status.invalid/pc.json', 'a staff login is told where the PC status is', r.json.pcStatusUrl);
     check(r.status === 200 && r.json.counts && r.json.counts.total === 2 && r.json.principal === 'ajay' && !r.json.folders.length, '/api/bootstrap agrees (2 sessions, principal ajay, no folders)', r.json.counts);
 
     check(refused(await asAjay('/api/session/' + OTHER)), 'GET /api/session/<other> -> 403');

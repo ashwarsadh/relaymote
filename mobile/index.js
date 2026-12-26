@@ -1444,7 +1444,8 @@ async function handle(req, res) {
       efforts: Object.keys(desktop.EFFORT_VALUES || { low: 1, medium: 1, high: 1, xhigh: 1 }),
       startDefaults: newSessionDefaults(),
       build: assetVersion(),
-      pcStatusUrl: isSubuser(identity) ? '' : String(config.get().pcStatusUrl || ''),
+      // Staff logins too (26-Dec: Ajay on C10 got none, so his screen only said "restarting" for two hours).
+      pcStatusUrl: String(config.get().pcStatusUrl || ''),
       buildAgeMs: assetVer.since ? Date.now() - assetVer.since : null,
       version: APP_VERSION,
     });

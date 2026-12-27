@@ -1381,7 +1381,7 @@ html.selecting .sel-root, html.selecting .sel-root *{-webkit-user-select:text; u
 
 /* search screen (27-Dec) */
 #searchsheet { z-index: 55; }
-#searchsheet .sheet-body { height: 100%; max-height: 100%; }
+#searchsheet .sheet-body { height: calc(100% - 64px); max-height: calc(100% - 64px); }   /* room for a notice strip above */
 #sq { width: 100%; box-sizing: border-box; padding: 11px 12px; font: inherit; border-radius: 10px; border: 1px solid var(--line, #8884); background: transparent; color: inherit; }
 #searchsheet .chips { flex-wrap: wrap; margin: 8px 0 0; }
 .sstate { opacity: .7; font-size: .85em; margin: 8px 2px; }
@@ -1394,3 +1394,4 @@ html.selecting .sel-root, html.selecting .sel-root *{-webkit-user-select:text; u
 .sstar { padding: 2px 6px; }
 .msg .star { float: right; padding: 0 0 2px 6px; }
 .find-smart { border: 1px solid #8886; background: none; color: inherit; border-radius: 8px; padding: 4px 10px; }
+body.scoped #deep, body.scoped #find-smart, body.scoped .msg .star { display: none; }

@@ -4873,6 +4873,7 @@ const tmark = (k) => { try { window.__relaymoteT[k] = Math.round(performance.now
 
   try {
     state.boot = await api('/api/bootstrap' + (BUILD ? '?build=' + encodeURIComponent(BUILD) : ''));
+    document.body.classList.toggle('scoped', !!(state.boot && state.boot.principal));   // search and stars are the owner's
     tmark('bootstrap');
     if (state.boot) keepPcStatusUrl(state.boot.pcStatusUrl);
     pcUpAgain();

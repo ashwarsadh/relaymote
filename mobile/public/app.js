@@ -435,9 +435,8 @@ function hash(s) {
 // browser has no audio element, so it never appears as a dead control.
 const TTS_OK = typeof Audio !== 'undefined';
 function speakBtn(cls) {
-  if (!/^msg (assistant|user)/.test(cls)) return '';
-  return (TTS_OK ? '<button class="speak" title="Read aloud" aria-label="Read aloud">🔊</button>' : '') +
-    '<button class="star" title="Save this message" aria-label="Save this message">☆</button>';
+  const star = /^msg (assistant|user)/.test(cls) ? '<button class="star" title="Save this message" aria-label="Save this message">☆</button>' : '';
+  return (TTS_OK && /^msg (assistant|user)/.test(cls) ? '<button class="speak" title="Read aloud" aria-label="Read aloud">🔊</button>' : '') + star;
 }
 
 // The expand/collapse state is keyed by WHO said it and WHEN it began (`id` = the first row's time),

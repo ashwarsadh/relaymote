@@ -435,7 +435,9 @@ function hash(s) {
 // browser has no audio element, so it never appears as a dead control.
 const TTS_OK = typeof Audio !== 'undefined';
 function speakBtn(cls) {
-  return TTS_OK && /^msg (assistant|user)/.test(cls) ? '<button class="speak" title="Read aloud" aria-label="Read aloud">🔊</button>' : '';
+  if (!/^msg (assistant|user)/.test(cls)) return '';
+  return (TTS_OK ? '<button class="speak" title="Read aloud" aria-label="Read aloud">🔊</button>' : '') +
+    '<button class="star" title="Save this message" aria-label="Save this message">☆</button>';
 }
 
 // The expand/collapse state is keyed by WHO said it and WHEN it began (`id` = the first row's time),
@@ -4600,7 +4602,6 @@ $('search-clear').onclick = () => {
 $('search').addEventListener('input', (e) => {
   syncSearchClear();
   state.q = e.target.value.trim();
-  $('deep').classList.toggle('hidden', state.q.length < 3);
   clearTimeout(searchTimer);
   searchTimer = setTimeout(loadSessions, 220);
 });
@@ -4613,18 +4614,6 @@ function markSnip(text, q) {
   while (at >= 0) { out += esc(t.slice(from, at)) + '<mark class="hit">' + esc(t.slice(at, at + n.length)) + '</mark>'; from = at + n.length; at = t.toLowerCase().indexOf(n, from); }
   return out + esc(t.slice(from));
 }
-$('deep').onclick = async () => {
-  if (state.q.length < 3) return;
-  state.deepQ = state.q;
-  $('sessions').innerHTML = '<div class="empty">Searching conversations…</div>';
-  try {
-    const d = await api('/api/search?q=' + encodeURIComponent(state.q) + '&limit=40');
-    renderSessions(d.hits, { noSort: true });
-    $('list-empty').classList.toggle('hidden', d.hits.length > 0);
-    toast(`${d.hits.length} in ${d.scanned} conversations${d.truncated ? ' (partial — narrow it)' : ''}`);
-  } catch (e) { toast('Search failed: ' + e.message, true); }
-};
-
 async function createSession() {
   if (!state.newFolder) return toast('Pick a folder', true);
   const prompt = $('new-prompt').value.trim();

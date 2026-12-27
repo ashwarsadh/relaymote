@@ -1960,6 +1960,33 @@ async function handle(req, res) {
     });
   }
 
+  // 27-Dec: search by meaning over the transcript index, and the messages he starred. Owner only.
+  if (p === '/api/find') {
+    await sessions.refresh();
+    const cliOf = (id) => { const s = id && sessions.get(id); return (s && s.cliSessionId) || null; };
+    const kind = url.searchParams.get('kind');
+    const filter = url.searchParams.get('filter') || null;
+    const run = require('../lib/off-thread').run;
+    try {
+      const r = kind === 'steps' || kind === 'links' ? await run('search', 'find.recent', { kind })
+        : await run('search', 'find.run', {
+          q: String(url.searchParams.get('q') || '').slice(0, 200), smart: url.searchParams.get('smart') !== '0',
+          filter: ['me', 'answer', 'link', 'file'].includes(filter) ? filter : null, days: Number(url.searchParams.get('days')) || 0,
+          first: cliOf(url.searchParams.get('first')), limit: Math.min(Number(url.searchParams.get('limit')) || 30, 60),
+        });
+      // a transcript row knows its session file, the app knows the session id
+      const byCli = new Map(sessions.index().list.map(s => [s.cliSessionId, s]));
+      for (const h of r.hits || []) { const s = byCli.get(h.cli); if (s) { h.id = s.id; h.title = s.title || h.title; } delete h.cli; }
+      return json(res, r.ok ? 200 : 400, r);
+    } catch (e) { return json(res, 500, { ok: false, error: e.message, hits: [] }); }
+  }
+  if (p === '/api/saved') {
+    const saved = require('./saved');
+    if (req.method !== 'POST') return json(res, 200, { ok: true, hits: saved.list() });
+    let body; try { body = JSON.parse((await readBody(req)).toString('utf8') || '{}'); } catch { return json(res, 400, { ok: false, error: 'bad json' }); }
+    return json(res, 200, { ok: true, hits: saved.set(body.item, !!body.on) });
+  }
+
   if (p === '/api/session-search') {
     await sessions.refresh();
     const sess = sessions.get(url.searchParams.get('id') || '');

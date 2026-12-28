@@ -3023,7 +3023,7 @@ function renderQuestion(pq) {
   const box = $('question');
   // 22-Dec: a next-step card he has answered stays gone even while the PC's copy still lists it (a running
   // session records the message only when it takes it up).
-  if (pq && pq.wrap && (state.answeredWrap || {})[pq.id]) pq = null;
+  if (pq && (state.answeredWrap || {})[pq.id]) pq = null;
   state.question = pq || null;
   if (pq && pq.questions && pq.questions.length && state.permission) renderPermission(null);
   if (!pq || !pq.questions || !pq.questions.length) {
@@ -3052,7 +3052,7 @@ function renderQuestion(pq) {
     }).join('');
     return `<div class="qhead">${esc(q.header || 'Question')}${q.multiSelect ? ' · choose any' : ''}</div>` +
            `<div class="qtext">${esc(q.question)}</div>${opts}` +
-           `<input class="qother" data-q="${qi}" placeholder="Other — type your own answer" ` +
+           `<input class="qother" data-q="${qi}" placeholder="Your own answer, or a note with your choice" ` +
            `value="${esc((state.qother || {})[qi] || '')}">`;
   }).join('') + '<button class="qsend" id="q-send">Send answer</button>';
 }
@@ -3095,31 +3095,34 @@ $('question').addEventListener('click', async (e) => {
     return;
   }
 
-  const btn = document.getElementById('q-send');
-  btn.disabled = true; btn.textContent = 'Answering…';
-  // Any other question card never stays on "Answering…": after 10 s he is told and can tap again (the PC runs one
-  // answer per session at a time, so a second tap joins the first instead of answering twice).
-  const slow = setTimeout(() => { if (btn.isConnected && btn.disabled) { restore(); toast('The PC has not confirmed your answer yet — tap Send answer to try again.', true); } }, 10000);
-  const restore = () => { btn.disabled = false; btn.textContent = 'Send answer'; };
+  // 29-Dec (Ashwar: "Even after answering, it is still asking me"): one tap closes the card. The answer carries one id,
+  // so a resend can never reach the session twice. The card comes back only if the PC said it did not go.
+  const pq = state.question, sid = state.open;
+  state.answerAid = state.answerAid || {};
+  const aid = state.answerAid[pq.id] = state.answerAid[pq.id] || (pq.id + '-' + Math.random().toString(36).slice(2, 8));
+  const picked = state.qpicked, typed = state.qother;
+  state.answeredWrap = state.answeredWrap || {};
+  state.answeredWrap[pq.id] = 1;
+  state.qpicked = {}; state.qother = {}; renderQuestion(null);
+  toast('Sending your answer…');
+  const restore = () => {
+    delete state.answeredWrap[pq.id];
+    if (state.open === sid) { state.qpicked = picked; state.qother = typed; renderQuestion(pq); }
+  };
   try {
     const d = await api('/api/answer', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: state.open, answers }),
+      body: JSON.stringify({ id: sid, aid, answers }),
     });
     uiJobs.set(d.jobId, {
       label: 'Answer',
-      done: (r) => r && r.why === 'next-step' ? 'Sent: "' + String(r.sentText || '').slice(0, 80) + '"'
-        : r && r.fallback === 'message'
-        ? 'No question box was open on the PC, so your answer went as a message: "' + String(r.sentText || '').slice(0, 80) + '"'
-        : 'Answered',
-      revert: () => { clearTimeout(slow); restore(); },
-      after: () => { clearTimeout(slow); state.qpicked = {}; state.qother = {}; renderQuestion(null); restore(); },
+      done: (r) => r && r.fallback === 'message' ? 'Sent: your answer went as a message' : 'Sent',
+      revert: restore,
+      after: () => {},
     });
-    btn.textContent = 'Answering…';
   } catch (e) {
-    clearTimeout(slow);
-    toast('Could not answer from here: ' + e.message + ' — answer it in the desktop app.', true);
     restore();
+    toast('Your answer did not reach the PC (' + e.message + '). Tap Send answer again.', true);
   }
 });
 

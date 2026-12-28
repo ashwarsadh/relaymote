@@ -159,10 +159,73 @@ const CLEAR_OTHER_JS = `(function(){ ${CLEAN} ${CHROME_RX} ${BOX} ${OTHER}
   return 'cleared';
 })()`;
 
-async function answerQuestion(sessionId, answers = []) {
+/* 29-Dec (Ashwar: "Even after answering, it is still asking me the questions ... they are not even going"): Desktop
+   redrew the card ("Recommended" became a badge, no Next/Submit), every tap ended OPTION_NOT_FOUND and went as a
+   text while the card stayed open. The app has a call that answers a card by its request id, so that is used: nothing
+   is clicked, the PC window is not touched, and no redesign of the card can break it. */
+const valueOf = (a) => {
+  const other = String((a && a.other) || '').trim();
+  const labels = Array.isArray(a && a.labels) ? a.labels.map(String).filter(Boolean) : [];
+  if (labels.length && other) return labels.join(', ') + '. Note: ' + other;   // both reach the session together
+  return other || labels.join(', ');
+};
+
+const nativeAnswerJs = (sessionId, values) => `(async function(){
+  var L = window['claude.web'] && window['claude.web'].LocalSessions;
+  if (!L || typeof L.respondToToolPermission !== 'function') return JSON.stringify({ ok:false, error:'NO_BRIDGE' });
+  var pending = async function(){ var s = await L.getSession(${JSON.stringify(sessionId)});
+    return ((s && s.pendingToolPermissions) || []).filter(function(p){ return p.toolName === 'AskUserQuestion'; }); };
+  var p = (await pending())[0];
+  if (!p) return JSON.stringify({ ok:false, error:'NO_QUESTION' });
+  var qs = (p.input && p.input.questions) || [], v = ${JSON.stringify(values)};
+  if (qs.length !== v.length) return JSON.stringify({ ok:false, error:'QUESTION_CHANGED' });
+  var answers = {};
+  qs.forEach(function(q, i){ answers[q.question] = v[i]; });
+  try { await L.respondToToolPermission(p.requestId, 'once', Object.assign({}, p.input, { answers: answers })); }
+  catch (e) { return JSON.stringify({ ok:false, error:'RESPOND_FAILED', message: String(e && e.message || e) }); }
+  for (var i = 0; i < 20; i++) {
+    if (!(await pending()).some(function(x){ return x.requestId === p.requestId; })) return JSON.stringify({ ok:true, native:true, requestId: p.requestId });
+    await new Promise(function(r){ setTimeout(r, 250); });
+  }
+  return JSON.stringify({ ok:false, error:'RESPOND_FAILED', message:'the card stayed open' });
+})()`;
+
+async function answerNative(sessionId, answers) {
+  const values = answers.map(valueOf);
+  if (values.some(v => !v)) return { ok: false, error: 'NO_ANSWER_FOR_QUESTION' };
+  const conn = await desktop.connect(await desktop.wsUrl());
+  try {
+    const CID = await desktop.pickChat(conn);
+    return JSON.parse(await conn.evaluate(desktop.rEval(CID, nativeAnswerJs(sessionId, values))) || '{"ok":false,"error":"EXCEPTION"}');
+  } catch (e) {
+    return { ok: false, error: 'EXCEPTION', message: e.message };
+  } finally { conn.close(); }
+}
+
+/** One answer id, one delivery: a repeated tap or a resent request gets the first one's result. */
+const delivered = new Map();
+function once(aid, run) {
+  if (!aid) return run();
+  const had = delivered.get(aid);
+  if (had) return had;
+  const p = run();
+  delivered.set(aid, p);
+  p.then(o => { if (!(o && o.ok)) delivered.delete(aid); }, () => delivered.delete(aid));
+  if (delivered.size > 300) delivered.delete(delivered.keys().next().value);
+  return p;
+}
+
+async function answerQuestion(sessionId, answers = [], { noClicks = false } = {}) {
   if (!sessionId) return { ok: false, error: 'NO_SESSION_ID' };
   if (!Array.isArray(answers) || !answers.length) return { ok: false, error: 'NO_ANSWERS' };
   if (!(await desktop.cdpAvailable())) return { ok: false, error: 'CDP_UNAVAILABLE' };
+  const direct = await answerNative(sessionId, answers);
+  // clicking opens the session on the PC: never while someone is using it, or for another principal
+  return direct.error === 'NO_BRIDGE' && !noClicks ? answerByClicks(sessionId, answers) : direct;
+}
+
+/** The older way, by clicking the card: only for a Desktop without the direct call. */
+async function answerByClicks(sessionId, answers = []) {
 
   const conn = await desktop.connect(await desktop.wsUrl());
   let CID, original = null;
@@ -262,17 +325,13 @@ async function answerQuestion(sessionId, answers = []) {
 
 // 24-Oct (Ashwar: "Answer failed: NO_QUESTION"): a tap must never be lost. When the PC shows no question box to
 // press (or the option is gone), the server sends what he tapped as an ordinary message instead.
-const FALLBACK_ERRORS = new Set(['NO_QUESTION', 'OPTION_NOT_FOUND', 'NO_OTHER_OPTION', 'NO_OTHER_TEXTAREA']);
+const FALLBACK_ERRORS = new Set(['NO_QUESTION', 'OPTION_NOT_FOUND', 'NO_OTHER_OPTION', 'NO_OTHER_TEXTAREA', 'QUESTION_CHANGED', 'RESPOND_FAILED', 'EXCEPTION', 'NO_BRIDGE']);
 function answersAsText(answers) {
-  const parts = (Array.isArray(answers) ? answers : []).map(a => {
-    const other = String((a && a.other) || '').trim();
-    const labels = Array.isArray(a && a.labels) ? a.labels.map(String).filter(Boolean) : [];
-    return other || labels.join(', ');
-  });
+  const parts = (Array.isArray(answers) ? answers : []).map(valueOf);
   const said = parts.filter(Boolean);
   if (!said.length) return '';
   return said.length === 1 ? said[0] : parts.map((p, i) => `${i + 1}. ${p || '(no answer)'}`).join('\n');
 }
 const shouldFallBack = (out) => !!(out && !out.ok && FALLBACK_ERRORS.has(String(out.error)) && !(out.answered && out.answered.length));
 
-module.exports = { answerQuestion, STATE_JS, answersAsText, shouldFallBack, _js: { clickOptionJs, clickChromeJs, typeOtherJs } };
+module.exports = { answerQuestion, answerNative, once, valueOf, STATE_JS, answersAsText, shouldFallBack, _js: { clickOptionJs, clickChromeJs, typeOtherJs } };

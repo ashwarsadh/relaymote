@@ -1,3 +1,7 @@
+## 0.2.261
+
+Question cards work again: one tap answers and the card closes. An option and your own note on the same question arrive together. Sending again never creates a second copy.
+
 ## 0.2.260
 
 Search now finds things. It understands similar words ("tutorial" also means steps or a guide), spelling mistakes and Hinglish, shows who said what and when with the words marked, and one tap opens the chat at that message. Filters: from me, answers, links, files, last 7 days, saved, steps. Tap the star on any message to keep it. Keys and passwords are never shown.

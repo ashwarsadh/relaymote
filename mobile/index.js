@@ -18,7 +18,7 @@ const alerts = require('./alerts');
 const pushHealth = require('./pushhealth');   // says so when no phone can receive an alert
 const access = require('./access');
 const { newSession } = require('./newsession');
-const { answerQuestion, answersAsText, shouldFallBack } = require('./answer');
+const { answerQuestion, answersAsText, shouldFallBack, once } = require('./answer');
 const { readRunningTasks, stopRunningTask } = require('./tasks');
 const { pasteFiles } = require('./attach');
 const { readFile } = require('./files');
@@ -2414,10 +2414,10 @@ async function handle(req, res) {
       const inFlight = answering.get(body.id);
       if (inFlight) return json(res, 202, { ok: true, pending: true, jobId: inFlight });
       const done = () => answering.delete(body.id);
-      return uiJobWith(res, 'answer', () => (async () => {
+      return uiJobWith(res, 'answer', () => once(body.aid, async () => {
         // 26-Oct: answering on the card opens the session on the PC. While the PC is in use, or for another principal,
         // the tap goes as a message through the background route instead (the window is never touched).
-        const busy = windowBusy(req, url);
+        const busy = windowBusy(req, url);   // only matters for a reply that has to go as a message
         // 11-Dec: a wrap_up next-step question has no card the PC could click for it; the tap is simply his reply.
         let wrapQ = null;
         try { const sq = sessions.get(body.id); wrapQ = sq ? sessions.pendingQuestion(sq) : null; } catch {}
@@ -2428,16 +2428,9 @@ async function handle(req, res) {
           const s = await doSend(body.id, text, [], { noUi: !!busy });
           return { ...s, fallback: 'message', sentText: text, why: 'next-step' };
         }
-        if (busy) {
-          const text = answersAsText(body.answers);
-          if (!text) return { ok: false, error: 'NOTHING_TO_SEND', message: 'No answer was picked, and the PC is not opened for it (' + busy + ').' };
-          log(`answer ${body.id}: ${busy} -> sent as a message, PC window not touched`);
-          const s = await doSend(body.id, text, [], { noUi: true });
-          return { ...s, fallback: 'message', sentText: text, why: busy };
-        }
         let out = null;
         for (let attempt = 1; attempt <= 3; attempt++) {
-          out = await ui(() => answerQuestion(body.id, body.answers));
+          out = await ui(() => answerQuestion(body.id, body.answers, { noClicks: !!busy }));
           if (out && out.ok) return { ...out, attempts: attempt };
           if (!TRANSIENT_SEND.has(String(out && out.error))) break;
           log(`answer attempt ${attempt} -> ${out && out.error}; retrying`);
@@ -2446,11 +2439,11 @@ async function handle(req, res) {
         const text = shouldFallBack(out) ? answersAsText(body.answers) : '';
         if (text) {
           log(`answer ${body.id}: ${out.error} -> sending his tap as a message instead`);
-          const s = await doSend(body.id, text, [], { noUi: windowBusy(req, url) === 'another principal' });
+          const s = await doSend(body.id, text, [], { noUi: !!busy });
           return { ...s, fallback: 'message', sentText: text, why: out.error };
         }
         return out;
-      })().finally(done), out => ({ id: body.id, fallback: out && out.fallback, sentText: out && out.sentText }), (jobId) => answering.set(body.id, jobId));
+      }).finally(done), out => ({ id: body.id, fallback: out && out.fallback, sentText: out && out.sentText }), (jobId) => answering.set(body.id, jobId));
     }
     if (p === '/api/new') {
       const cwd = String(body.cwd || '');

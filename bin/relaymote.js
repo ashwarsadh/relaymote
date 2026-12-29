@@ -197,6 +197,7 @@ ${C.b('Everyday')}
                            (--no-autostart to skip that), opens the app
   relaymote open               open the app on this computer
   relaymote pair               show the QR code / link that signs your phone in
+  relaymote send --to <session> --when queue|now --file <text>   (from a Claude session: message another one)
   relaymote status             is everything working? (alias: doctor)
 
 ${C.b('Daemon')}
@@ -352,6 +353,26 @@ async function accountsCmd() {
     case 'open':
       if (!(await running())) await startBackground();
       return openBrowser(appUrl());
+    case 'send': {
+      // relaymote send --to local_… --when queue|now --file msg.txt   (run by a Claude session; the sender is that session)
+      const opt = (n) => { const i = args.indexOf('--' + n); return i > 0 ? args[i + 1] : undefined; };
+      const file = opt('file');
+      const text = file ? require('fs').readFileSync(file, 'utf8') : opt('text');
+      const msg = { from: process.env.CLAUDE_CODE_HOST_SESSION_ID || '', to: opt('to') || '', when: opt('when') || 'queue', text: text || '' };
+      const r = await new Promise(done => {
+        const data = JSON.stringify(msg);
+        const q = http.request({ host: '127.0.0.1', port: config.get().port, path: '/api/session-send', method: 'POST', timeout: 60000,
+          headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data) } }, res => {
+          let t = ''; res.on('data', c => { t += c; }); res.on('end', () => { try { done(JSON.parse(t)); } catch { done({ ok: false, error: 'HTTP ' + res.statusCode }); } });
+        });
+        q.on('timeout', () => q.destroy(new Error('no answer in 60 s')));
+        q.on('error', e => done({ ok: false, error: 'DAEMON', message: e.message }));
+        q.end(data);
+      });
+      console.log(r && r.ok ? `${r.state} (${r.when}, ${r.delivery})` : `not sent: ${(r && (r.error + ' ' + (r.message || ''))) || 'no answer'}`);
+      process.exitCode = r && r.ok ? 0 : 1;
+      return;
+    }
     case 'pair': return pairCmd();
     case 'status': case 'doctor': return doctor();
     case 'health': { const h = await require('../lib/health-line').run(Number(process.env.RELAYMOTE_PORT) || (require('../lib/config').get().port || 8798)); console.log(h.text); process.exitCode = h.level; return; }

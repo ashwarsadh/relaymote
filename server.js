@@ -486,6 +486,12 @@ const server = http.createServer(async (req, res) => {
       if (!opts.dryRun) lastResume = { at: new Date().toISOString(), ...out };
       return json(res, out.ok === false && out.error === 'DISABLED' ? 409 : 200, out);
     }
+    if (req.method === 'POST' && u.pathname === '/api/session-send') {
+      if (!config.mod('app')) return json(res, 409, { ok: false, error: 'APP_OFF', message: 'the phone app module is off; use send_message' });
+      const b = JSON.parse(await readBody(req) || '{}');
+      const out = await require('./mobile').sessionSend({ from: b.from, to: b.to, when: b.when, text: b.text });
+      return json(res, out.ok ? 200 : 400, out);
+    }
     if (req.method === 'POST' && u.pathname === '/api/goal') {
       const body = JSON.parse(await readBody(req) || '{}');
       const sid = body.session_id || body.sessionId;

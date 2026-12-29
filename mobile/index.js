@@ -1094,6 +1094,9 @@ async function redeliver(e, text) {
 let queueInstance = null;
 const queue = () => queueInstance || (queueInstance = Queue.make({ outbox, desktop, log: (m) => log(m) }));
 
+let sessionSender = null;
+const sessionSend = (msg) => (sessionSender || (sessionSender = require('./session-send').make({ sessions, outbox, desktop, queue, log: (m) => log(m) })))(msg);
+
 async function doSend(id, text, attachments, { noUi = false, onSlip = null } = {}) {
   let body = String(text || '');
   if (Array.isArray(attachments) && attachments.length) {
@@ -2860,4 +2863,4 @@ function start() {
   return { servers: [...bound.values()], token: TOKEN, port: PORT, tailscale: ts ? ts.address : null };
 }
 
-module.exports = Object.assign(start, { start, TOKEN, PORT, tailscaleAddrs, wantedAddrs, outbox, outboxTick, transcriptTail, TAIL_BYTES, buildReport: clientBuildReport, doSend, notifyBlocker });
+module.exports = Object.assign(start, { start, TOKEN, PORT, tailscaleAddrs, wantedAddrs, outbox, outboxTick, transcriptTail, TAIL_BYTES, buildReport: clientBuildReport, doSend, notifyBlocker, sessionSend });

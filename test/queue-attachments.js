@@ -63,7 +63,7 @@ check(/const held = \(state\.outbox/.test(app), 'a held message is drawn once, f
   const sq = dsk.slice(dsk.indexOf('async function sendQueued('), dsk.indexOf('async function cancelQueued('));
   const call = (sq.match(/LS\.sendMessage\(([^;]*)\);/) || [])[1] || '';
   const args = call.split(',').map(x => x.trim());
-  check(args.length === 8 && args[5] === 'undefined', 'sendMessage gets NO priority (the end-of-turn queue) as its 6th argument', call);
+  check(args.length === 8 && /opts\.priority === 'next' \? "'next'" : 'undefined'/.test(args[5]), 'sendMessage gets NO priority (the end-of-turn queue) unless a session asks for now', call);
   check(!/'now'/.test(sq), 'and never "now", which would cut into the turn');
   const bg = dsk.slice(dsk.indexOf('async function sendMessageBackground('), dsk.indexOf('async function sendMessageBackground(') + 2500);
   check(/LS\.sendMessage\(\$\{JSON\.stringify\(sessionId\)\}, \$\{JSON\.stringify\(String\(message\)\)\}\)/.test(bg), 'the background send passes no priority either');

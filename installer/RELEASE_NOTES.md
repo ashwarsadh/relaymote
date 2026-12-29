@@ -1,3 +1,7 @@
+## 0.2.263
+
+Claude sessions can message each other through Relaymote, queued behind the reply or at once: relaymote send --to <session> --when queue|now --file <text>. The message is always shown as coming from a session.
+
 ## 0.2.262
 
 A message sent while Claude is working now waits for the reply to finish (like Ctrl+Enter). More messages join the same waiting message and go together, so Claude is interrupted less. Each part has Send now, Edit and Remove; Send now gives it to Claude at its next step without stopping the reply.

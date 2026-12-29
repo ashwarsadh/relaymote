@@ -19,7 +19,7 @@ wake_gate._warmth = lambda t: {'known': True, 'warm': t == 'local_warm', 'age_mi
 `;
 const have = fs.existsSync(path.join(os.homedir(), '.claude', 'skills', 'conductor', 'scripts', 'wake_gate.py'));
 (async () => {
-  const gate = (m) => gg.ask(m, { env: { ...process.env, USERPROFILE: os.homedir(), RELAYMOTE_GATE_PRELUDE: PRELUDE } });
+  const gate = (m) => gg.ask(m, { prelude: PRELUDE });
   const q = Queue.make({ outbox, desktop });
   const send = SS.make({ sessions: { refresh: async () => {}, get: (id) => list[id] || null }, outbox, desktop, queue: () => q, gate });
   outbox._reset();

@@ -9,7 +9,7 @@ import json, os, sys
 sys.path.insert(0, os.path.join(os.path.expanduser('~'), '.claude', 'skills', 'conductor', 'scripts'))
 import wake_gate
 a = json.load(sys.stdin)
-exec(os.environ.get('RELAYMOTE_GATE_PRELUDE', ''))
+#TEST
 v = wake_gate.decide(a['to'], text=a['text'], sender=a['sender'])
 out = {'held': False}
 if v.get('action') in ('hold', 'merge'):
@@ -19,9 +19,9 @@ print(json.dumps(out))
 `;
 
 /** { to, text, wrapped, sender } -> { held, hours }. `wrapped` (marked as a session's) is what a held batch keeps. */
-function ask(msg, { env = process.env, python = 'python' } = {}) {
+function ask(msg, { env = process.env, python = 'python', prelude = '' } = {}) {   // prelude: the test's made-up gate
   return new Promise((resolve) => {
-    const child = execFile(python, ['-c', ASK], { timeout: 20000, windowsHide: true, env: { ...env, PYTHONUTF8: '1' } }, (err, stdout) => {
+    const child = execFile(python, ['-c', ASK.replace('#TEST', () => prelude)], { timeout: 20000, windowsHide: true, env: { ...env, PYTHONUTF8: '1' } }, (err, stdout) => {
       try {
         if (err) throw err;
         resolve(JSON.parse(String(stdout).trim().split('\n').pop()));

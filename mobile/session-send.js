@@ -38,7 +38,7 @@ function make({ sessions, outbox, desktop, queue, now = Date.now, log = () => {}
     }
     if (!r.ok) { recent.splice(recent.indexOf(rec), 1); return no(r.error || 'SEND_FAILED', r.detail || 'Claude did not take it; nothing was sent'); }
     log(`session-send ${from.slice(0, 14)} -> ${to.slice(0, 14)} (${when}): ${r.delivery}`);
-    return { ok: true, when, delivery: r.delivery, state: r.delivery === 'held' ? 'waiting for the current reply to finish' : 'sent', parts: r.parts || 1 };
+    return { ok: true, when, delivery: r.delivery, state: r.delivery !== 'held' ? 'sent' : when === 'now' ? 'goes into the running reply at its next step' : 'waiting for the current reply to finish', parts: r.parts || 1 };
   };
 }
 

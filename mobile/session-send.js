@@ -6,7 +6,7 @@ const Queue = require('./queue');
 
 const WINDOW_MS = 10 * 60000, MAX_PER_PAIR = 12, MAX_CHARS = 40000;
 
-function make({ sessions, outbox, desktop, queue, now = Date.now, log = () => {} }) {
+function make({ sessions, outbox, desktop, queue, gate = null, now = Date.now, log = () => {} }) {
   const recent = [];
   return async function send({ from, to, when, text }) {
     const body = String(text || '').trim();
@@ -28,6 +28,15 @@ function make({ sessions, outbox, desktop, queue, now = Date.now, log = () => {}
     const rec = { from, to, body, t };
     recent.push(rec);
     const part = { text: body, by: me.title || from, from };
+    // an idle, cold session is not woken for a queued message: the PC's wake gate groups it (30-Dec)
+    if (when === 'queue' && gate) {
+      const g = await gate({ to, text: body, wrapped: Queue.compose([{ ...part, at: t, atts: [] }]), sender: from });
+      if (g.error) log(`session-send: wake gate not asked (${g.error})`);
+      if (g.held) {
+        log(`session-send ${from.slice(0, 14)} -> ${to.slice(0, 14)} (queue): held for grouping`);
+        return { ok: true, when, delivery: 'grouped', state: `held for grouping, up to ${g.hours} h` };
+      }
+    }
     let r;
     if (when === 'queue') r = await queue().add(to, part);
     else {

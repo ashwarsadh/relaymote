@@ -1095,7 +1095,7 @@ let queueInstance = null;
 const queue = () => queueInstance || (queueInstance = Queue.make({ outbox, desktop, log: (m) => log(m) }));
 
 let sessionSender = null;
-const sessionSend = (msg) => (sessionSender || (sessionSender = require('./session-send').make({ sessions, outbox, desktop, queue, log: (m) => log(m) })))(msg);
+const sessionSend = (msg) => (sessionSender || (sessionSender = require('./session-send').make({ sessions, outbox, desktop, queue, gate: require('./group-gate').ask, log: (m) => log(m) })))(msg);
 
 async function doSend(id, text, attachments, { noUi = false, onSlip = null } = {}) {
   let body = String(text || '');

@@ -1,3 +1,7 @@
+## 0.2.264
+
+A queued message from one Claude session to an idle one is held and grouped with others instead of waking it, where this PC has a wake gate. Urgent ones and "now" go straight through.
+
 ## 0.2.263
 
 Claude sessions can message each other through Relaymote, queued behind the reply or at once: relaymote send --to <session> --when queue|now --file <text>. The message is always shown as coming from a session.

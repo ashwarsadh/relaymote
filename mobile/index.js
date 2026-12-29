@@ -9,6 +9,7 @@ const zlib = require('zlib');
 const sessions = require('./sessions');
 const desktop = require('../lib/desktop');
 const outbox = require('./outbox');
+const Queue = require('./queue');
 const deskState = require('../lib/desktop-state');
 const routines = require('./routines');
 const registry = require('../lib/registry');
@@ -1090,6 +1091,9 @@ async function redeliver(e, text) {
   return ui(() => desktop.sendMessage(e.session, text, { queue: true }));
 }
 
+let queueInstance = null;
+const queue = () => queueInstance || (queueInstance = Queue.make({ outbox, desktop, log: (m) => log(m) }));
+
 async function doSend(id, text, attachments, { noUi = false, onSlip = null } = {}) {
   let body = String(text || '');
   if (Array.isArray(attachments) && attachments.length) {
@@ -1133,11 +1137,12 @@ async function doSend(id, text, attachments, { noUi = false, onSlip = null } = {
     try { live = await desktop.readAppliedModel(id); } catch { live = null; }
     if (overtaken()) return stoodDown();
     if (live && live.ok && live.running) {
-      const r = await desktop.sendQueued(id, body);
+      // 29-Dec: one waiting message per session; this send joins it (queue.js owns the slip from here)
+      const r = await queue().add(id, { text, atts: attachments });
       if (r.ok) {
-        if (slip) { outbox.setUuid(slip.id, r.uuid); outbox.markSent(slip.id, { ok: true, delivery: r.delivery }); }
-        log(`send ${slip ? slip.id : '?'} -> held via bridge (uuid ${String(r.uuid).slice(0, 8)}) -- session was running`);
-        return { ok: true, delivery: r.delivery, transport: 'bridge', uuid: r.uuid, attempts: 1, outboxId: slip && slip.id };
+        if (slip) outbox.drop(slip.id);
+        if (onSlip) onSlip(r.outboxId);
+        return { ok: true, delivery: r.delivery, transport: 'bridge', uuid: r.uuid, attempts: 1, outboxId: r.outboxId };
       }
       log(`send ${slip ? slip.id : '?'}: bridge send refused (${r.error}${r.detail ? ': ' + r.detail : ''}); using the composer`);
     }
@@ -1739,6 +1744,7 @@ async function handle(req, res) {
       ageMs: Date.now() - e.at, suspect: !!e.suspectedAt, heldLong: !!e.heldLong,
       held: e.state === 'pending' && e.delivery === 'held' && !!e.uuid,
       accepted: !!e.acceptedAt, notDelivered: !!e.notDelivered, resent: !!e.resentAt, redelivered: !!e.redelivered,
+      parts: e.parts || undefined,
     })) });
   }
 
@@ -2320,7 +2326,9 @@ async function handle(req, res) {
       note: (out && (out.message || out.detail)) || '',
     });
     if (p === '/api/queued/cancel' || p === '/api/queued/send-now') {
-      const slip = body.outboxId ? outbox.get(body.outboxId) : null;
+      const pid = typeof body.pid === 'string' ? body.pid : null;
+      // a part may have moved to a longer waiting message since the phone drew it: find it by its own id
+      const slip = (body.outboxId ? outbox.get(body.outboxId) : null) || (pid ? queue().find(body.id, pid) : null);
       if (!slip || slip.session !== body.id) return json(res, 404, { ok: false, error: 'NO_SUCH_MESSAGE' });
       if (!slip.uuid) {
         return json(res, 409, { ok: false, error: 'NOT_ADDRESSABLE',
@@ -2331,16 +2339,21 @@ async function handle(req, res) {
       }
       const sendNow = p === '/api/queued/send-now';
       return uiJobWith(res, sendNow ? 'send-now' : 'cancel-queued', async () => {
-        const out = sendNow
-          ? await desktop.sendQueuedNowByUuid(body.id, slip.uuid)
-          : await desktop.cancelQueued(body.id, slip.uuid);
-        if (out.ok && !sendNow) outbox.drop(slip.id);
-        if (out.ok && sendNow) outbox.markSent(slip.id, { ok: true, delivery: 'sent-now' });
+        let out;
+        if (slip.parts) out = await queue().act(slip.id, pid, sendNow ? 'send' : 'remove');
+        else {
+          out = sendNow
+            ? await desktop.sendQueuedNowByUuid(body.id, slip.uuid)
+            : await desktop.cancelQueued(body.id, slip.uuid);
+          if (out.ok && !sendNow) outbox.drop(slip.id);
+          if (out.ok && sendNow) outbox.markSent(slip.id, { ok: true, delivery: 'sent-now' });
+        }
         if (out && out.alreadySent) { try { await outboxTick(); } catch {} }
         setTimeout(() => { outboxTick().catch(() => {}); }, 2500);
         return out;
       }, (out) => ({ id: body.id, outboxId: slip.id, cancelled: !!(out && out.cancelled),
                      interrupted: !!(out && out.interrupted), alreadySent: !!(out && out.alreadySent),
+                     text: out && out.text, atts: out && out.atts,
                      note: (out && (out.message || out.detail)) || '' }));
     }
     if (p === '/api/model') {
@@ -2766,12 +2779,15 @@ async function outboxTickInner() {
   // runs again once it is back.
   const live = FAKE_SEND || await cdpCached();
   // 21-Nov: ask Desktop what it still holds before anything is called dropped (bridge.heldUuids).
-  let held = null;
+  let held = null, desktopStartedAt = 0;
   if (live) {
-    const ids = [...new Set(outbox.pending().filter(e => e.uuid && !e.acceptedAt).map(e => e.session))];
+    if (!FAKE_SEND && outbox.pending().some(e => e.heldByDesktop)) {
+      try { desktopStartedAt = (await require('../lib/bridge').desktopProcess()).startedAt; } catch {}
+    }
+    const ids = [...new Set(outbox.pending().filter(e => e.uuid && (!e.acceptedAt || e.heldByDesktop)).map(e => e.session))];
     if (ids.length) held = FAKE_HELD ? FAKE_HELD() : await require('../lib/bridge').heldUuids(ids).catch(() => null);
   }
-  const acc = live ? outbox.checkAccepted(transcriptTail, Date.now(), held) : { resend: [], failed: [] };
+  const acc = live ? outbox.checkAccepted(transcriptTail, Date.now(), held, desktopStartedAt) : { resend: [], failed: [] };
   for (const e of acc.resend) {
     const text = outbox.redeliveryText(e);
     let r = null;

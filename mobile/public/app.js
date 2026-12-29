@@ -961,13 +961,27 @@ function waitedNote(ms) {
   const m = Math.floor((Number(ms) || 0) / 60000);
   return m >= 2 ? '<span class="waited"> · waiting ' + (m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm') + '</span>' : '';
 }
-function heldControls(outboxId) {
-  return ' <button class="sendnow ob-sendnow" type="button" data-ob="' + esc(outboxId) + '"' +
-         ' title="Interrupt the current turn and send this now">Send now</button>' +
-         ' <button class="linkish ob-cancel" type="button" data-ob="' + esc(outboxId) + '"' +
-         ' title="Take this message back — it will not be sent">×</button>';
+function heldControls(outboxId, pid) {
+  const d = ' data-ob="' + esc(outboxId) + '"' + (pid ? ' data-pid="' + esc(pid) + '"' : '');
+  return ' <button class="sendnow ob-sendnow" type="button"' + d +
+         ' title="Give this to Claude now, at its next step (the reply is not stopped)">Send now</button>' +
+         ' <button class="linkish ob-editq" type="button"' + d + '>Edit</button>' +
+         ' <button class="linkish ob-cancel" type="button"' + d +
+         ' title="Take this message back — it will not be sent">Remove</button>';
 }
 
+/** The one waiting message, part by part, each with its own Send now / Edit / Remove. */
+function queuedBubble(e) {
+  const rows = e.parts.map(p => {
+    const names = (p.atts || []).map(a => esc(String(a).split(/[\\/]/).pop()));
+    return '<div class="qpart">' + (p.by ? '<div class="muted">from ' + esc(p.by) + '</div>' : '') + (p.text ? userBody(p.text) : '') +
+      (names.length ? '<div class="muted">attached: ' + names.join(', ') + '</div>' : '') +
+      '<span class="tick">' + heldControls(e.id, p.pid) + '</span></div>';
+  }).join('');
+  const all = e.parts.length > 1 ? ' <button class="sendnow ob-sendnow" type="button" data-ob="' + esc(e.id) + '">Send all now</button>' : '';
+  return '<div class="msg user pending act">' + rows + '<span class="tick">queued — ' + (e.parts.length > 1 ? e.parts.length + ' go together' : 'goes') +
+         ' when this reply finishes' + waitedNote(e.ageMs) + all + '</span></div>';
+}
 function sendNowBtn() {
   const why = state.open ? sendNowBlocked.get(state.open) : null;
   if (why === 'held') return '';
@@ -1232,6 +1246,7 @@ function renderLog(messages, force) {
     for (const e of (state.outbox || [])) {
       if (e.session !== state.open) continue;
       if (inLog(e.text)) continue;
+      if (e.parts && e.held && !e.suspect && e.state !== 'failed') { html += queuedBubble(e); continue; }
       if (isPending(e)) continue;
       const mins = Math.round((e.ageMs || 0) / 60000);
       const bad = e.suspect || e.state === 'failed';
@@ -1242,9 +1257,9 @@ function renderLog(messages, force) {
             `<button class="linkish ob-retry" data-ob="${esc(e.id)}">Send again</button> ` +
             `<button class="linkish ob-forget" data-ob="${esc(e.id)}">Discard</button></span>`
           : `<span class="tick">${e.held
-              ? 'queued — goes in at its next step' + waitedNote(e.ageMs) + sn
+              ? 'queued — goes when this reply finishes' + waitedNote(e.ageMs) + sn
               : e.delivery === 'queued'
-                ? 'queued — goes in at its next step' + waitedNote(e.ageMs) + sn + heldNote(e.at)
+                ? 'queued — goes when this reply finishes' + waitedNote(e.ageMs) + sn + heldNote(e.at)
                 : e.redelivered ? 'redelivered — the first send was lost; checking it arrived'
                 : !e.delivery && (e.ageMs || 0) > 60000 ? 'on the PC — Claude is slow to take it; the PC sends it again by itself' : 'sending…'}</span>`) +
         `</div>`;
@@ -1283,7 +1298,7 @@ function renderLog(messages, force) {
                    ' <button class="pend-retry">Retry</button> <button class="pend-edit">Edit</button>'
                : p2.status === 'sent' ? 'sent ✓'
                : p2.status === 'pc' ? 'on the PC — Claude is slow to take it; the PC sends it again by itself'
-               : p2.status === 'queued' ? 'queued — goes in at its next step' + waitedNote(Date.now() - (p2.at || Date.now())) + sn2 + (p2.held ? '' : heldNote(p2.at))
+               : p2.status === 'queued' ? 'queued — goes when this reply finishes' + waitedNote(Date.now() - (p2.at || Date.now())) + sn2 + (p2.held ? '' : heldNote(p2.at))
                : 'sending…';
     html += `<div class="msg user pending${sn2 || failed ? ' act' : ''}${failed ? ' failed' : ''}">${body}<span class="tick">${tick}</span></div>`;
   }
@@ -1321,19 +1336,23 @@ function renderLog(messages, force) {
   });
   const heldAction = (b, path, label) => async (ev) => {
     ev.stopPropagation();
+    // Edit takes it out of the PC's queue and puts it back in the box, attachments included.
+    const was = label === 'Edit' && ((state.outbox || []).find(x => x.id === b.dataset.ob) || (state.pending && state.pending.outboxId === b.dataset.ob && state.pending));
     const outboxId = b.dataset.ob;
     const sid = state.open;
     b.disabled = true;
     try {
       const d = await api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ id: sid, outboxId }) });
+                                  body: JSON.stringify({ id: sid, outboxId, pid: b.dataset.pid }) });
       if (d && d.jobId) uiJobs.set(d.jobId, {
         label,
-        done: (r) => r.cancelled ? 'Taken back — it will not be sent'
-                   : r.interrupted ? 'Sent now — the running turn was interrupted'
+        done: (r) => r.cancelled ? (label === 'Edit' ? 'Out of the queue — change it and send again' : 'Taken back — it will not be sent')
+                   : label === 'Send now' ? 'Sent now — Claude reads it at its next step'
                    : label + ' done',
-        after: () => {
-          if (label === 'Cancel') {
+        after: (r) => {
+          const got = r && r.text !== undefined && r.text !== null ? { text: r.text, atts: r.atts } : was;
+          if (label === 'Edit' && got && state.open === sid) requeueForEdit(got);
+          if (label === 'Cancel' || label === 'Edit') {
             state.outbox = (state.outbox || []).filter(x => x.id !== outboxId);
             if (state.pending && state.pending.outboxId === outboxId) state.pending = null;
           } else if (state.pending && state.pending.outboxId === outboxId) state.pending.status = 'sent';
@@ -1359,6 +1378,7 @@ function renderLog(messages, force) {
   };
   log.querySelectorAll('.ob-sendnow').forEach(b => { b.onclick = heldAction(b, '/api/queued/send-now', 'Send now'); });
   log.querySelectorAll('.ob-cancel').forEach(b => { b.onclick = heldAction(b, '/api/queued/cancel', 'Cancel'); });
+  log.querySelectorAll('.ob-editq').forEach(b => { b.onclick = heldAction(b, '/api/queued/cancel', 'Edit'); });
   if (state.hasMore && typeof topSentinel !== 'undefined') log.insertBefore(topSentinel, log.firstChild);
 
   const clamped = log.querySelectorAll('[data-ck]');
@@ -2380,6 +2400,7 @@ function connectStream(watch) {
         state.pending.status = r.confirmed ? 'sent' : 'queued';
         state.pending.held = !!r.held;
         state.pending.outboxId = r.outboxId || null;
+        if (r.held) state.pending = null;   // the queued message itself is drawn, with its parts
       }
       if (r.delivery === 'queued') sendNowBlocked.delete(r.id || state.open);
       if (r.confirmed) clearUnsent(r.id || state.open);
@@ -3332,6 +3353,18 @@ function saveAtts(id, atts) {
 // A file already attached (or on its way) is not added twice: a second share of the same photo, or the same
 // share opened again, keeps one copy. Name + size is what the share sheet gives for the same file.
 const sameFile = (a, f) => a && a.name === f.name && (a.size == null || f.size == null || a.size === f.size);
+/** A queued message back into the box: the "@<path>" lines it travels with become attachments again. */
+function requeueForEdit(m) {
+  const lines = String(m.text || '').split('\n');
+  let i = 0;
+  while (i < lines.length && /^@\S/.test(lines[i])) i++;
+  const paths = lines.slice(0, i).map(l => l.slice(1).trim()).concat((m.atts || []).filter(Boolean));
+  for (const p of paths) if (!state.attachments.some(a => a.path === p)) state.attachments.push({ name: p.split(/[\\/]/).pop(), path: p, size: 0 });
+  const box = $('input'), rest = lines.slice(i).join('\n');
+  box.value = box.value.trim() ? rest + '\n' + box.value : rest;
+  autosize(); renderAttachments(); box.focus();
+}
+
 function renderAttachments() {
   saveAtts(state.open, state.attachments);
   const wrap = $('attachments');
@@ -3637,7 +3670,7 @@ function obResult(it, r) {
     return;
   }
   obRemove(it.cmid);
-  if (it.sid === state.open) {
+  if (it.sid === state.open && !r.held) {
     state.pending = { sid: it.sid, text: it.text, atts: it.atts, status: r.confirmed ? 'sent' : r.delivery === 'pc-outbox' ? 'pc' : 'queued', held: !!r.held,
                       outboxId: r.outboxId || null, jobId: r.jobId || it.jobId, at: Date.now() };
   }

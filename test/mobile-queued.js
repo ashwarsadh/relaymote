@@ -133,11 +133,11 @@ async function withDesktop() {
   check(cr && cr.ok && cr.cancelled === true, 'the result says cancelled', cr);
   check(!((await d.req('/api/outbox')).json.pending || []).some(e => e.id === r1.outboxId), 'the slip is gone from the outbox');
 
-  console.log('\n--- 3. SEND NOW interrupts the turn and lands the message at once ---');
+  console.log('\n--- 3. SEND NOW lands the message in the running turn, without stopping it ---');
   const r2 = await sendRes(`${TAG_NOW}: reply with the single word LANDED`);
   check(r2 && r2.ok && r2.held === true, 'a second message is held too');
   const sr = await uiRes(await post('/api/queued/send-now', { id: SID, outboxId: r2.outboxId }));
-  check(sr && sr.ok && sr.interrupted === true, 'the result says the running turn was interrupted', sr);
+  check(sr && sr.ok && sr.interrupted === false && S.isRunning === true && !S.interrupted, 'the reply is not stopped', sr);
   check(inFile(TAG_NOW) === 1, 'the message is in the transcript file at once');
   const ob2 = await d.waitFor(ev, e => e.event === 'outbox' && (e.data.confirmed || []).some(x => x.id === r2.outboxId), 15000);
   check(!!ob2, 'the phone is told it was delivered (SSE outbox confirmed)');

@@ -99,13 +99,13 @@ function needleFor(text) {
   return said[0] === '>' || said.startsWith('<!-- reply') ? said.slice(-60) : said.slice(0, 60);
 }
 
-function add({ id, session, text, delivery, uuid }) {
+function add({ id, session, text, delivery, uuid, parts }) {
   if (!norm(text)) return null;
   const entries = load();
   const e = {
     id: id || ('ob_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
     session, text: String(text), delivery: delivery || null,
-    uuid: uuid || null,
+    uuid: uuid || null, ...(parts ? { parts } : {}),
     at: Date.now(), confirmedAt: null, state: 'pending',
   };
   entries.push(e);
@@ -259,12 +259,21 @@ function arrivedIn(raw, e, key = null) {
 // calls markResent; nothing here talks to Desktop.
 // held: { sessionId: [uuid, ...] } from bridge.heldUuids -- what Desktop still holds. A uuid there is accepted even with no
 // transcript row yet (21-Nov: the end-of-turn queue writes none until the turn ends; two sends were wrongly "NOT delivered").
-function checkAccepted(readText, now = Date.now(), held = null) {
+function checkAccepted(readText, now = Date.now(), held = null, desktopStartedAt = 0) {
   const entries = load();
   const resend = [], failed = [];
   let changed = false;
   const cache = new Map();
   for (const e of entries) {
+    // 29-Dec: a queued message waits in Desktop for the whole turn. If Desktop (or the PC) restarted since it took it,
+    // no longer holds it and no transcript has it, it was lost with the restart: send it again, however old it is.
+    // Only after a restart, so a message he removed on the PC is never brought back.
+    if (e.state === 'pending' && e.heldByDesktop && e.uuid && !e.resentAt && desktopStartedAt > e.acceptedAt && now - desktopStartedAt > ACCEPT_MS &&
+        held && Array.isArray(held[e.session]) && !held[e.session].includes(e.uuid)) {
+      let raw = cache.get(e.session);
+      if (raw === undefined) { try { raw = readText(e.session) || ''; } catch { raw = ''; } cache.set(e.session, raw); }
+      if (raw && !arrivedIn(raw, e, 'a:' + e.session)) { delete e.acceptedAt; delete e.heldByDesktop; changed = true; resend.push(e); continue; }
+    }
     if (e.state !== 'pending' || !canRedeliver(e) || e.acceptedAt) continue;
     let raw = cache.get(e.session);
     if (raw === undefined) { try { raw = readText(e.session) || ''; } catch { raw = ''; } cache.set(e.session, raw); }

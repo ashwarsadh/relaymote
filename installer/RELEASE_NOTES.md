@@ -1,3 +1,7 @@
+## 0.2.262
+
+A message sent while Claude is working now waits for the reply to finish (like Ctrl+Enter). More messages join the same waiting message and go together, so Claude is interrupted less. Each part has Send now, Edit and Remove; Send now gives it to Claude at its next step without stopping the reply.
+
 ## 0.2.261
 
 Question cards work again: one tap answers and the card closes. An option and your own note on the same question arrive together. Sending again never creates a second copy.

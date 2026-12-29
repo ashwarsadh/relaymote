@@ -93,7 +93,7 @@ for (const dq of [true, false]) {
     fs.writeFileSync(file, lines[2] + NL);
     check(mob.transcriptTail('local_hay') === lines[2] + NL, 'a shrunk (rewritten) file is read afresh');
     const src = fs.readFileSync(path.join(__dirname, '..', 'mobile', 'index.js'), 'utf8');
-    check(/outbox\.checkAccepted\(transcriptTail, Date\.now\(\), held\)/.test(src) && /outbox\.reconcile\(transcriptTail, Date\.now\(\), busy\)/.test(src), 'both outbox checks read through it');
+    check(/outbox\.checkAccepted\(transcriptTail, Date\.now\(\), held, desktopStartedAt\)/.test(src) && /outbox\.reconcile\(transcriptTail, Date\.now\(\), busy\)/.test(src), 'both outbox checks read through it');
   } finally { fs.readSync = r0; sessions.get = g0; sessions.transcriptPath = p0; }
 }
 

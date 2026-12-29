@@ -66,6 +66,12 @@ if (!bin) { console.log('skip: no Edge/Chrome on this machine'); process.exit(0)
     check(await ev(`!!state.question && document.querySelectorAll('#question .qopt.on').length === 3 && document.querySelector('#question .qother[data-q="3"]').value === 'my own words'`), 'a lost request brings the card back as he left it');
     await ev(`document.getElementById('q-send').click(); true`);
     check(await ev(`__posts.length === 2 && __posts[1].body.aid === __posts[0].body.aid`), 'the resend carries the same id');
+    // 29-Dec: Edit on a queued message puts its words and its photo back in the box
+    await ev(`document.getElementById('input').value = ''; state.attachments = []; requeueForEdit({ text: '@C:/x/uploads/photo one.jpg\\nplease redo this' }); true`);
+    check(await ev(`document.getElementById('input').value === 'please redo this' && state.attachments.length === 1 && state.attachments[0].name === 'photo one.jpg'`), 'Edit puts a queued message and its photo back in the box');
+    // one waiting message, part by part
+    const bubble = await ev(`queuedBubble({ id: 'ob_q', ageMs: 0, parts: [{ pid: 'p1', text: 'first', atts: [] }, { pid: 'p2', text: '', atts: ['C:/x/a.png'] }] })`);
+    check((bubble.match(/class="qpart"/g) || []).length === 2 && (bubble.match(/data-pid="p2"/g) || []).length === 3 && /Send all now/.test(bubble) && /attached: a\.png/.test(bubble), 'a waiting message shows each part with its own Send now, Edit and Remove', bubble);
     let runs = 0;
     const run = async () => { runs++; return { ok: true }; };
     await Promise.all([A.once('x1', run), A.once('x1', run)]);

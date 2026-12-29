@@ -7,7 +7,7 @@ const check = (ok, what, got) => { console.log((ok ? 'ok   ' : 'FAIL ') + what);
 
 const index = read('mobile', 'index.js');
 const send = index.slice(index.indexOf('async function doSend'), index.indexOf('const startedAt = Date.now();', index.indexOf('async function doSend')));
-check(send.includes('desktop.sendQueued(id, body)'), 'doSend still tries the bridge while the session runs');
+check(send.includes("queue().add(id, { text, atts: attachments })"), 'doSend still tries the bridge while the session runs');
 check(!/if\s*\(\s*!\s*\(\s*Array\.isArray\(attachments\)/.test(send), 'attachments do not skip the bridge (so they get a handle)', send.slice(0, 400));
 
 const app = read('mobile', 'public', 'app.js');
@@ -57,15 +57,13 @@ check(/const held = \(state\.outbox/.test(app), 'a held message is drawn once, f
   check(!make(null)({ id: 'ob1', text: 'x' }), 'no bubble pending: every outbox entry shows');
 }
 
-// g1050, restored 21-Nov: a reply sent during a running turn takes Desktop's steer lane ("next": in at the next tool
-// call, the turn carries on). 0.2.197 moved it to the end-of-turn queue and his "stop burning tokens" sat unread for an
-// hour in a running lane (Ashwar 21-Nov: "Msgs didnt arrive"). Only Stop / Send now interrupt.
+// 29-Dec (Ashwar): the end-of-turn queue (no priority, Desktop's Ctrl+Enter) is the default again; Send now is his way in.
 {
   const dsk = read('lib', 'desktop.js');
   const sq = dsk.slice(dsk.indexOf('async function sendQueued('), dsk.indexOf('async function cancelQueued('));
   const call = (sq.match(/LS\.sendMessage\(([^;]*)\);/) || [])[1] || '';
   const args = call.split(',').map(x => x.trim());
-  check(args.length === 8 && args[5] === "'next'", 'sendMessage gets priority \x27next\x27 (the steer lane) as its 6th argument', call);
+  check(args.length === 8 && args[5] === 'undefined', 'sendMessage gets NO priority (the end-of-turn queue) as its 6th argument', call);
   check(!/'now'/.test(sq), 'and never "now", which would cut into the turn');
   const bg = dsk.slice(dsk.indexOf('async function sendMessageBackground('), dsk.indexOf('async function sendMessageBackground(') + 2500);
   check(/LS\.sendMessage\(\$\{JSON\.stringify\(sessionId\)\}, \$\{JSON\.stringify\(String\(message\)\)\}\)/.test(bg), 'the background send passes no priority either');
@@ -74,7 +72,8 @@ check(/const held = \(state\.outbox/.test(app), 'a held message is drawn once, f
     'an outbox re-delivery queues through the app channel before it would ever press the composer Send');
   check(/\$\{JSON\.stringify\(uuid\)\}/.test(args[7] || ''), 'and the message uuid as its 8th, so Send now and × can find it', args[7]);
   const sn = dsk.slice(dsk.indexOf('async function sendQueuedNowByUuid'), dsk.indexOf('async function sendQueuedNowByUuid') + 1500);
-  check(sn.indexOf('LS.sendSteeredNow') > 0 && sn.indexOf('LS.sendSteeredNow') < sn.indexOf('LS.promoteQueuedMessage'), 'Send now pushes a steer-lane message in before falling back to promote + interrupt');
+  check(sn.indexOf('LS.sendSteeredNow') > 0 && sn.indexOf('LS.sendSteeredNow') < sn.indexOf('LS.promoteQueuedMessage'), 'Send now pushes a steer-lane message in, else promotes the queued one');
+  check(!/LS\.interrupt/.test(sn), 'and Send now never stops the reply');
   check(/outboxTick\(\)\.catch\([^)]*\)\); \}, 5000\)/.test(index), 'the outbox is re-checked every 5 s while a message is pending');
 }
 

@@ -415,6 +415,7 @@ pre.code{
 
 .msg.pending .tick .heldnote{font-size:10.5px; color:inherit}
 
+.msg.pending .qpart + .qpart{border-top:1px dashed var(--on-accent-line); margin-top:6px; padding-top:6px}
 .msg.pending.failed{border:2px solid var(--err)}
 .msg.pending.failed .tick .pend-retry, .msg.pending.failed .tick .pend-edit{min-height:32px; padding:0 12px;
   border:1px solid var(--on-accent-line); border-radius:8px; background:transparent; color:inherit; font:inherit}

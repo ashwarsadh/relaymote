@@ -169,7 +169,10 @@ async function fakeDesktop(sessions = {}) {
     async promoteQueuedMessage(id, uuid) {
       calls.push(['promoteQueuedMessage', id, uuid]);
       const q = sess(id).queue || []; const i = q.findIndex(m => m.uuid === uuid);
-      if (i < 0) return false; q.unshift(q.splice(i, 1)[0]); return true;
+      if (i < 0) return false;
+      // Desktop 3.x: a promoted message is steered into the running turn (read at its next step); the turn goes on
+      if (sess(id).isRunning) { deliver(sess(id), q.splice(i, 1)[0].text); return true; }
+      q.unshift(q.splice(i, 1)[0]); return true;
     },
     async interrupt(id) { calls.push(['interrupt', id]); const s = sess(id); s.interrupted = (s.interrupted || 0) + 1; turnEnds(s); },
   };

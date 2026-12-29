@@ -89,7 +89,7 @@ check(/sendQueued\(e\.session, text, e\.uuid \? \{ uuid: e\.uuid \} : \{\}\)/.te
   r2 = ob.checkAccepted(quiet, T0 + 61 * 1000, { local_bbbbbbbb: [u2] });
   check(r2.resend.some(x => x.id === e3.id), 'a uuid Desktop does NOT hold, with no row, is still re-sent once');
   const idx2 = fs.readFileSync(path.join(__dirname, '..', 'mobile', 'index.js'), 'utf8');
-  check(/heldUuids\(ids\)/.test(idx2) && /outbox\.checkAccepted\(transcriptTail, Date\.now\(\), held\)/.test(idx2), 'the daemon asks Desktop before each check');
+  check(/heldUuids\(ids\)/.test(idx2) && /outbox\.checkAccepted\(transcriptTail, Date\.now\(\), held, desktopStartedAt\)/.test(idx2), 'the daemon asks Desktop before each check');
 }
 
 if (fails) { console.error(fails + ' failed'); process.exit(1); }

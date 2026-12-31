@@ -1,3 +1,7 @@
+## 0.2.266
+
+Security: a staff (scoped) login can attach only files it uploaded itself. The WebSocket library is updated.
+
 ## 0.2.265
 
 A queued message from one Claude session to an idle one is held and grouped with others instead of waking it, where this PC has a wake gate. Urgent ones and "now" go straight through.

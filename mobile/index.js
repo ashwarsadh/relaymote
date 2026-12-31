@@ -22,6 +22,7 @@ const { newSession } = require('./newsession');
 const { answerQuestion, answersAsText, shouldFallBack, once } = require('./answer');
 const { readRunningTasks, stopRunningTask } = require('./tasks');
 const { pasteFiles } = require('./attach');
+const staffFiles = require('./staff-files');
 const { readFile } = require('./files');
 const sentfiles = require('./sentfiles');   // files a session sent with SendUserFile
 const tts = require('./tts');               // read-aloud audio the phone plays through <audio> (g808)
@@ -1684,6 +1685,7 @@ async function handle(req, res) {
   }
   if (p === '/api/board/act-batch' && req.method === 'POST') {
     let body; try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { ok: false, error: 'bad json' }); }
+    if (isSubuser(identity) && !((body && body.items) || []).every(i => staffFiles.textAllowed(identity, i && i.text))) return json(res, 403, { ok: false, error: 'FILE_NOT_ALLOWED', message: 'Only files uploaded from this login can be attached.' });
     try {
       const r = await board.actBatch({ items: body && body.items, bid: body && body.bid, who: 'mobile', as: (identity && identity.principal) || (body && body.as) });
       return json(res, r.code, r.body);
@@ -1731,6 +1733,7 @@ async function handle(req, res) {
   }
   if (p === '/api/board/act' && req.method === 'POST') {
     let body; try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { ok: false, error: 'bad json' }); }
+    if (isSubuser(identity) && !staffFiles.textAllowed(identity, body.text)) return json(res, 403, { ok: false, error: 'FILE_NOT_ALLOWED', message: 'Only files uploaded from this login can be attached.' });
     try {
       const r = await board.act({ kind: body.kind, id: body.id, text: body.text, who: 'mobile', as: (identity && identity.principal) || body.as });
       return json(res, r.code, r.body);
@@ -2233,9 +2236,10 @@ async function handle(req, res) {
 
   if (p === '/api/upload') {
     const name = String(req.headers['x-filename'] || 'upload.bin').replace(/[^\w.\-]/g, '_').slice(0, 120);
-    fs.mkdirSync(UPLOADS, { recursive: true });
+    const dir = isSubuser(identity) ? staffFiles.dirFor(identity) : UPLOADS;   // staff can attach only from their own
+    fs.mkdirSync(dir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-    const file = path.join(UPLOADS, `${stamp}_${name}`);
+    const file = path.join(dir, `${stamp}_${name}`);
     const part = file + '.part';
     const r = await new Promise((resolve) => {
       const out = fs.createWriteStream(part);
@@ -2266,6 +2270,16 @@ async function handle(req, res) {
     if (!body.id || !identity.sessions.has(body.id)) {
       return json(res, 403, { ok: false, error: 'NOT_GRANTED', message: 'That session is not shared with you.' });
     }
+  }
+
+  if (isSubuser(identity) && (p === '/api/send' || p === '/api/attach')) {
+    const key = p === '/api/send' ? 'attachments' : 'files';
+    const real = staffFiles.allowed(identity, body[key]);
+    if (!real || !staffFiles.textAllowed(identity, body.text)) {
+      log(`refused: ${identity.name} tried to attach a file from outside its uploads (${p})`);
+      return json(res, 403, { ok: false, error: 'FILE_NOT_ALLOWED', message: 'Only files uploaded from this login can be attached.' });
+    }
+    if (body[key] != null) body[key] = real;
   }
 
   try {
